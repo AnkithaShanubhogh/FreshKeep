@@ -45,12 +45,15 @@ function PublicOnly() {
   return <LoginPage />;
 }
 
+// Vite sets BASE_URL to "/" for root hosting and "/FreshKeep/" for GitHub Pages.
+const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
+
 export default function App() {
   return (
     <I18nProvider>
       <ToastProvider>
         <AuthProvider>
-          <BrowserRouter>
+          <BrowserRouter basename={routerBasename}>
             <Routes>
               <Route path="/login" element={<PublicOnly />} />
               <Route element={<RequireAuth />}>

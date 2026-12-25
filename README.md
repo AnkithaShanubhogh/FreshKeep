@@ -10,9 +10,9 @@ The app is bilingual (**English + ಕನ್ನಡ**), works on desktop and mobil
 
 ## Live demo
 
-**Netlify:** <!-- LIVE_DEMO_URL -->_link is added here after the Netlify deployment._
+**Play it now:** **[https://ankithashanubhogh.github.io/FreshKeep/](https://ankithashanubhogh.github.io/FreshKeep/)**
 
-> **Browser demo mode:** Netlify serves static sites and cannot run a persistent FastAPI process, PostgreSQL database or the APScheduler job. The Netlify build therefore runs the React PWA with a built-in browser-storage backend (`frontend/src/lib/demo.ts`) that mirrors the same API surface and business rules. Data is saved in that browser's `localStorage` only — it is not shared between devices. The full multi-user backend lives in [`backend/`](backend/) and runs locally or with Docker (see below).
+> **Browser demo mode:** The live link is a static build of the React PWA running with a built-in browser-storage backend (`frontend/src/lib/demo.ts`) that mirrors the same API surface and business rules. Static hosts (GitHub Pages, Netlify) cannot run a persistent FastAPI process, PostgreSQL database or the APScheduler job, so data is saved in that browser's `localStorage` only — it is not shared between devices. The full multi-user backend lives in [`backend/`](backend/) and runs locally or with Docker Compose (see below).
 
 ### Demo credentials
 
@@ -21,7 +21,7 @@ The app is bilingual (**English + ಕನ್ನಡ**), works on desktop and mobil
 | **Owner** | Ananya Rao | `owner` | `Owner@1234` | Everything: dashboard, batches, scanning, supplier returns **and refunds**, waste, alerts, monthly reports, suppliers and settings |
 | **Staff** | Ravi Kumar | `staff` | `Staff@1234` | Dashboard, batches, scanning, preparing/sending/cancelling supplier returns, waste log, alerts, own password and language |
 
-These accounts are created by the sample seed for evaluation. On the Netlify demo page the same credentials are pre-filled by the two quick-login buttons.
+These accounts are created by the sample seed for evaluation. On the live demo page the same credentials are pre-filled by the two quick-login buttons.
 
 ## Screenshots
 
@@ -120,12 +120,15 @@ expiry-return-platform/
 │   │   ├── i18n.tsx           English + Kannada dictionary (531 keys each)
 │   │   └── styles*.css        Colourful responsive design system
 │   ├── public/                PWA icons, favicon, robots.txt, _redirects
+│   ├── scripts/               github-pages-postbuild.mjs (404.html fallback)
 │   ├── Dockerfile
 │   ├── nginx.conf
 │   ├── .env.development       VITE_DEMO_MODE=false (local dev)
-│   └── .env.netlify           VITE_DEMO_MODE=true (Netlify demo build)
+│   ├── .env.netlify           VITE_DEMO_MODE=true (Netlify demo build)
+│   └── .env.github            VITE_DEMO_MODE=true, VITE_BASE=/FreshKeep/
 ├── docs/screenshots/
 ├── docker-compose.yml
+├── netlify.toml               Netlify build settings (demo mode)
 ├── .env.example               Docker Compose settings
 ├── .gitignore
 └── README.md
@@ -207,9 +210,30 @@ docker compose up --build
 
 The Docker files follow the same commands as the native setup; the flows described in this README were verified with a native PostgreSQL + uvicorn + Vite stack.
 
-## Browser demo mode & Netlify
+## Browser demo mode, GitHub Pages & Netlify
 
-The Netlify deployment is a pure static PWA in **browser demo mode**:
+The public deployment is a pure static PWA in **browser demo mode**. Both static-host builds share the same demo backend; they only differ in the base path.
+
+- `VITE_DEMO_MODE=true` makes `frontend/src/lib/api.ts` route every API call to `frontend/src/lib/demo.ts`, an in-browser backend with the same methods, rules, seeded shop, alerts and reports, persisted in `localStorage` under `eg_demo_db_v1`.
+- Demo-mode extras: quick-login buttons on the login page, a “Browser demo mode” notice and **Settings → Reset demo data**, which restores the original sample shop.
+- Passwords in demo mode are stored locally in plain text for preview convenience only; the real backend stores scrypt hashes.
+
+### GitHub Pages (live demo)
+
+The live demo at **[ankithashanubhogh.github.io/FreshKeep](https://ankithashanubhogh.github.io/FreshKeep/)** is served from the `gh-pages` branch.
+
+```bash
+cd frontend
+npm run build:github    # tsc --noEmit && vite build --mode github && 404.html fallback
+```
+
+- `.env.github` sets `VITE_BASE=/FreshKeep/` and `VITE_DEMO_MODE=true`; Vite, the manifest (`start_url`, `scope`, icons), the service worker and the React Router basename all use that base path.
+- `frontend/scripts/github-pages-postbuild.mjs` copies `dist/index.html` to `dist/404.html` so direct deep links (for example `/FreshKeep/batches`) still boot the app, and writes `.nojekyll`.
+- Publish the contents of `frontend/dist` to the `gh-pages` branch (GitHub **Settings → Pages → Source: gh-pages / root**).
+
+### Netlify
+
+[`netlify.toml`](netlify.toml) at the repo root contains the ready-made Netlify settings, so importing this Git repository into Netlify needs no manual build configuration (or run `netlify deploy --prod` from the repo root with the Netlify CLI):
 
 ```bash
 cd frontend
@@ -217,19 +241,15 @@ npm run build:netlify   # tsc --noEmit && vite build --mode netlify (reads .env.
 npm run preview         # http://127.0.0.1:4173
 ```
 
-- `VITE_DEMO_MODE=true` makes `frontend/src/lib/api.ts` route every API call to `frontend/src/lib/demo.ts`, an in-browser backend with the same methods, rules, seeded shop, alerts and reports, persisted in `localStorage` under `eg_demo_db_v1`.
-- Demo-mode extras: quick-login buttons on the login page, a “Preview mode” notice and **Settings → Reset demo data**, which restores the original sample shop.
-- Passwords in demo mode are stored locally in plain text for preview convenience only; the real backend stores scrypt hashes.
-- `frontend/public/_redirects` (`/* /index.html 200`) provides SPA routing on Netlify.
-
-Suggested Netlify settings when deploying from this repository:
-
 | Setting | Value |
 |---|---|
 | Base directory | `frontend` |
 | Build command | `npm run build:netlify` |
 | Publish directory | `dist` (i.e. `frontend/dist` from the repo root) |
-| Environment variable | `VITE_DEMO_MODE=true` (already set by `.env.netlify` during the netlify mode build) |
+| Environment variable | `VITE_DEMO_MODE=true` (also set by `.env.netlify` during the netlify mode build) |
+
+- `frontend/public/_redirects` (`/* /index.html 200`) provides SPA routing on Netlify.
+- The `gh-pages` branch is a built artifact branch; Netlify should build from `main`.
 
 ## Configuration
 
@@ -253,7 +273,8 @@ Frontend build-time variables:
 
 | Variable | Where | Purpose |
 |---|---|---|
-| `VITE_DEMO_MODE` | `frontend/.env.development` (`false`), `frontend/.env.netlify` (`true`), Docker build arg (`false`) | Use the browser demo backend instead of HTTP calls |
+| `VITE_DEMO_MODE` | `frontend/.env.development` (`false`), `frontend/.env.netlify` and `.env.github` (`true`), Docker build arg (`false`) | Use the browser demo backend instead of HTTP calls |
+| `VITE_BASE` | `frontend/.env.github` (`/FreshKeep/`), otherwise `/` | Sub-path the PWA is hosted under (Vite base, router basename, manifest scope) |
 
 ## API overview
 
@@ -279,6 +300,7 @@ All API routes are prefixed with `/api` from the browser (Vite/nginx proxy strip
 - **Camera scanning** works on `localhost` or HTTPS only (browser requirement for camera access). Typing the barcode or skipping the scan always works.
 - **Open Food Facts** lookups need internet access; unknown or offline barcodes fall back to manual product entry. The local product cache is searched first.
 - **Demo mode is a preview**, not a multi-user production deployment: data stays in one browser and can be reset, and demo passwords are not hashed. Use the FastAPI + PostgreSQL stack for real shop data.
+- **GitHub Pages deep links** are rendered through `404.html`, so the initial document request for a direct link (e.g. `/FreshKeep/batches`) returns HTTP 404 from GitHub while the app itself loads and routes correctly. Navigating inside the app has no such status. Netlify serves deep links with HTTP 200 via `_redirects`.
 - Run a single backend instance when `ENABLE_SCHEDULER=true` to avoid duplicate scheduler processes; alert generation is deduplicated, so repeated checks are safe.
 - Change the seeded passwords and `JWT_SECRET` before using the app with real stock or accounts.
 

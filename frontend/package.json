@@ -7,6 +7,7 @@
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc --noEmit && vite build",
     "build:netlify": "tsc --noEmit && vite build --mode netlify",
+    "build:github": "tsc --noEmit && vite build --mode github && node scripts/github-pages-postbuild.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "vitest run",
     "test:watch": "vitest"

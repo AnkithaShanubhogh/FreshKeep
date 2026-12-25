@@ -1,0 +1,11 @@
+# Netlify configuration for FreshKeep (static React PWA in browser demo mode).
+# Netlify cannot run the FastAPI + PostgreSQL + APScheduler stack, so the
+# Netlify build uses frontend/src/lib/demo.ts (browser localStorage backend).
+# The full multi-user backend runs locally or with Docker Compose.
+[build]
+  base = "frontend"
+  command = "npm run build:netlify"
+  publish = "dist"
+
+[build.environment]
+  VITE_DEMO_MODE = "true"
