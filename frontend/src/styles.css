@@ -178,6 +178,12 @@ img {
   border-radius: var(--radius);
   padding: 22px;
   box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+
+/* Long Kannada labels must wrap instead of widening grid/flex columns on small screens. */
+.page-stack > * {
+  min-width: 0;
 }
 
 .section-heading {
@@ -194,7 +200,11 @@ img {
   font-weight: 800;
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .section-heading p {
@@ -1031,7 +1041,7 @@ input[type="radio"] {
   }
 
   .field-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .modal-backdrop {

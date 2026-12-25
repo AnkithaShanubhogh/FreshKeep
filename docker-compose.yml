@@ -1,0 +1,57 @@
+name: freshkeep
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: freshkeep
+    volumes:
+      - freshkeep_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d freshkeep"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      # Passwords with special characters must be URL-encoded in DATABASE_URL.
+      DATABASE_URL: postgresql+pg8000://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/freshkeep
+      JWT_SECRET: ${JWT_SECRET:-change-this-to-a-long-random-secret-before-production}
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-720}
+      TIMEZONE: Asia/Kolkata
+      ENABLE_SCHEDULER: "true"
+      SCHEDULER_HOUR: 8
+      SCHEDULER_MINUTE: 0
+      SEED_DEMO: ${SEED_DEMO:-true}
+      OWNER_USERNAME: ${OWNER_USERNAME:-owner}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-Owner@1234}
+      OWNER_FULL_NAME: ${OWNER_FULL_NAME:-Ananya Rao}
+      STAFF_USERNAME: ${STAFF_USERNAME:-staff}
+      STAFF_PASSWORD: ${STAFF_PASSWORD:-Staff@1234}
+      STAFF_FULL_NAME: ${STAFF_FULL_NAME:-Ravi Kumar}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_DEMO_MODE: "false"
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  freshkeep_pgdata:

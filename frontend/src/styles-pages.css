@@ -870,7 +870,7 @@
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 900px) {
   .settings-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -898,7 +898,7 @@
 
 @media (max-width: 560px) {
   .supplier-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .supplier-card {
@@ -906,7 +906,7 @@
   }
 
   .rule-option-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .user-account-row {
@@ -923,7 +923,7 @@
   }
 
   .language-options {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .alert-actions {

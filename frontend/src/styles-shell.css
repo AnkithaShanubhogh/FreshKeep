@@ -899,7 +899,7 @@
 
 .demo-account-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
 }
 
@@ -987,7 +987,7 @@
 
 @media (max-width: 960px) {
   .login-page {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .login-hero {
@@ -1010,7 +1010,7 @@
 
   .hero-features {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
   }
 
@@ -1093,6 +1093,6 @@
   }
 
   .sheet-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

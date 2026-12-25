@@ -34,6 +34,10 @@
   transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.seg-tab svg {
+  flex-shrink: 0;
+}
+
 .seg-tab:hover {
   color: var(--purple-dark);
 }
@@ -1528,7 +1532,7 @@
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 900px) {
   .waste-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .return-batch-row {
@@ -1567,7 +1571,7 @@
   }
 
   .report-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .report-mini-grid {
@@ -1577,7 +1581,7 @@
 
 @media (max-width: 760px) {
   .report-summary-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .report-stat {
@@ -1633,6 +1637,22 @@
     font-size: 0.81rem;
   }
 
+  /* Long Kannada tab labels wrap / stack instead of running off the phone screen. */
+  .segmented-tabs:not(.segmented-tabs-inline) {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .segmented-tabs:not(.segmented-tabs-inline) .seg-tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+  }
+
   .rh-head {
     flex-direction: column;
   }
@@ -1683,11 +1703,11 @@
   }
 
   .report-mini-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .prepared-facts {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .return-qty {
