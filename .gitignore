@@ -1,0 +1,33 @@
+# Python / backend
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+backend/.env
+backend/.env.local
+
+# Local PostgreSQL data directory
+.pgdata/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/dev-dist/
+*.tsbuildinfo
+frontend/build.log
+
+# Logs and local runtime files
+*.log
+
+# Test artifacts
+test-results/
+playwright-report/
+coverage/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
