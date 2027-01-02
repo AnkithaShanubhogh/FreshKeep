@@ -9,11 +9,24 @@ import type {
   Batch,
   BatchCreateInput,
   DashboardSummary,
+  Donation,
+  DonationActionInput,
+  DonationCreateInput,
+  MeResponse,
   MonthlyReport,
+  Ngo,
+  NgoAccountInput,
+  NgoDonationActionInput,
+  NgoGeocodeResult,
+  NgoInput,
+  NgoListParams,
+  NgoProfileInput,
   ProductLookupResult,
+  RegisterInput,
   ReturnActionInput,
   ReturnableGroup,
   ReturnCreateInput,
+  SettingsUpdateInput,
   Supplier,
   SupplierInput,
   SupplierReturn,
@@ -85,7 +98,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
       code = data.detail.code || "HTTP_ERROR";
       message = data.detail.message || message;
     }
-    if (response.status === 401 && token && !path.startsWith("/auth/login")) {
+    if (response.status === 401 && token && !path.startsWith("/auth/login") && !path.startsWith("/auth/register")) {
       code = "SESSION_EXPIRED";
       window.dispatchEvent(new CustomEvent("eg:session-expired"));
     }
@@ -97,7 +110,8 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
 const realApi = {
   login: (username: string, password: string) =>
     request<AuthResponse>("POST", "/auth/login", { username, password }),
-  me: () => request<{ user: User }>("GET", "/auth/me"),
+  register: (payload: RegisterInput) => request<AuthResponse>("POST", "/auth/register", payload),
+  me: () => request<MeResponse>("GET", "/auth/me"),
   changePassword: (current_password: string, new_password: string) =>
     request<{ ok: boolean }>("POST", "/auth/change-password", { current_password, new_password }),
 
@@ -133,12 +147,43 @@ const realApi = {
   getDashboard: () => request<DashboardSummary>("GET", "/dashboard"),
 
   getSettings: () => request<AppSettings>("GET", "/settings"),
-  updateSettings: (payload: { red_days: number; yellow_days: number }) =>
+  updateSettings: (payload: SettingsUpdateInput) =>
     request<AppSettings>("PATCH", "/settings", payload),
 
   listUsers: () => request<User[]>("GET", "/users"),
   createUser: (payload: UserCreateInput) => request<User>("POST", "/users", payload),
   updateUser: (id: number, payload: UserUpdateInput) => request<User>("PATCH", `/users/${id}`, payload),
+
+  listNgos: (params: NgoListParams = {}) =>
+    request<Ngo[]>("GET", "/ngos", undefined, {
+      lat: params.lat ?? undefined,
+      lng: params.lng ?? undefined,
+      radius_km: params.lat != null && params.lng != null ? params.radius_km ?? 25 : undefined,
+      q: params.q?.trim() || undefined,
+      food_type: params.food_type || undefined,
+      accepting_only: params.accepting_only || undefined,
+      include_inactive: params.include_inactive || undefined,
+    }),
+  geocodeNgo: (q: string) => request<NgoGeocodeResult>("GET", "/ngos/geocode", undefined, { q }),
+  getNgo: (id: number) => request<Ngo>("GET", `/ngos/${id}`),
+  createNgo: (payload: NgoInput) => request<Ngo>("POST", "/ngos", payload),
+  updateNgo: (id: number, payload: Partial<NgoInput>) => request<Ngo>("PATCH", `/ngos/${id}`, payload),
+  deleteNgo: (id: number) => request<{ ok: boolean }>("DELETE", `/ngos/${id}`),
+  createNgoAccount: (id: number, payload: NgoAccountInput) =>
+    request<Ngo>("POST", `/ngos/${id}/account`, payload),
+
+  listEligibleBatches: () => request<Batch[]>("GET", "/donations/eligible-batches"),
+  listDonations: (status?: string) => request<Donation[]>("GET", "/donations", undefined, { status }),
+  getDonation: (id: number) => request<Donation>("GET", `/donations/${id}`),
+  createDonation: (payload: DonationCreateInput) => request<Donation>("POST", "/donations", payload),
+  updateDonation: (id: number, payload: DonationActionInput) =>
+    request<Donation>("PATCH", `/donations/${id}`, payload),
+
+  getNgoMe: () => request<Ngo>("GET", "/ngo/me"),
+  updateNgoMe: (payload: NgoProfileInput) => request<Ngo>("PATCH", "/ngo/me", payload),
+  listNgoDonations: (status?: string) => request<Donation[]>("GET", "/ngo/donations", undefined, { status }),
+  updateNgoDonation: (id: number, payload: NgoDonationActionInput) =>
+    request<Donation>("PATCH", `/ngo/donations/${id}`, payload),
 };
 
 export type ApiClient = typeof realApi;

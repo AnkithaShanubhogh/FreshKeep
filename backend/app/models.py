@@ -26,7 +26,11 @@ def utcnow() -> datetime:
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('owner', 'staff')", name="ck_users_role"),
+        CheckConstraint("role IN ('owner', 'staff', 'ngo')", name="ck_users_role"),
+        CheckConstraint(
+            "(role = 'ngo' AND ngo_id IS NOT NULL) OR (role <> 'ngo' AND ngo_id IS NULL)",
+            name="ck_users_role_ngo",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -35,8 +39,55 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="staff")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    ngo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ngos.id", ondelete="RESTRICT"), nullable=True, unique=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    ngo: Mapped["Ngo | None"] = relationship(foreign_keys=[ngo_id], lazy="joined")
+
+
+class Ngo(Base):
+    __tablename__ = "ngos"
+    __table_args__ = (
+        CheckConstraint(
+            "latitude IS NULL OR (latitude >= -90 AND latitude <= 90)", name="ck_ngos_latitude"
+        ),
+        CheckConstraint(
+            "longitude IS NULL OR (longitude >= -180 AND longitude <= 180)", name="ck_ngos_longitude"
+        ),
+        Index("ix_ngos_city_pincode", "city", "pincode"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    contact_person: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    address_line: Mapped[str] = mapped_column(String(255))
+    area: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    city: Mapped[str] = mapped_column(String(120))
+    district: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    state: Mapped[str] = mapped_column(String(120), default="Karnataka")
+    pincode: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    accepted_food_types: Mapped[str] = mapped_column(String(200), default="packaged,cooked,bakery,produce,dairy")
+    pickup_hours: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    accepting_donations: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    @property
+    def food_types_list(self) -> list[str]:
+        return [item for item in (self.accepted_food_types or "").split(",") if item]
 
 
 class Supplier(Base):
@@ -68,6 +119,7 @@ class Product(Base):
     brand: Mapped[str | None] = mapped_column(String(120), nullable=True)
     category: Mapped[str | None] = mapped_column(String(120), nullable=True)
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_food: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -203,16 +255,119 @@ class WasteLog(Base):
     user: Mapped[User] = relationship(lazy="joined")
 
 
+class Donation(Base):
+    __tablename__ = "donations"
+    __table_args__ = (
+        CheckConstraint("source IN ('batch', 'prepared')", name="ck_donations_source"),
+        CheckConstraint(
+            "status IN ('requested', 'scheduled', 'completed', 'declined', 'cancelled')",
+            name="ck_donations_status",
+        ),
+        CheckConstraint(
+            "food_type IN ('packaged', 'cooked', 'bakery', 'produce', 'dairy', 'other')",
+            name="ck_donations_food_type",
+        ),
+        CheckConstraint("unit IN ('units', 'packs', 'meals', 'kg')", name="ck_donations_unit"),
+        CheckConstraint("quantity > 0", name="ck_donations_qty"),
+        CheckConstraint(
+            "(source = 'batch' AND batch_id IS NOT NULL) OR (source = 'prepared' AND batch_id IS NULL)",
+            name="ck_donations_source_batch",
+        ),
+        CheckConstraint("pickup_window_end > pickup_window_start", name="ck_donations_window"),
+        CheckConstraint("estimated_value IS NULL OR estimated_value >= 0", name="ck_donations_value"),
+        Index("ix_donations_ngo_status", "ngo_id", "status"),
+        Index("ix_donations_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(20))
+    batch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("batches.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    ngo_id: Mapped[int] = mapped_column(ForeignKey("ngos.id", ondelete="RESTRICT"), index=True)
+    food_name: Mapped[str] = mapped_column(String(180))
+    brand: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    food_type: Mapped[str] = mapped_column(String(20))
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit: Mapped[str] = mapped_column(String(20), default="units")
+    best_before_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    pickup_window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    pickup_window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    pickup_address: Mapped[str] = mapped_column(String(300))
+    contact_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    contact_phone: Mapped[str] = mapped_column(String(30))
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    safety_confirmed: Mapped[bool] = mapped_column(Boolean, default=True)
+    estimated_value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="requested")
+    decline_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    pickup_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scheduled_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    declined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    declined_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    ngo: Mapped[Ngo] = relationship(lazy="joined")
+    batch: Mapped[Batch | None] = relationship(lazy="joined")
+    creator: Mapped[User] = relationship(foreign_keys=[created_by], lazy="joined")
+    scheduled_by_user: Mapped[User | None] = relationship(foreign_keys=[scheduled_by], lazy="joined")
+    completed_by_user: Mapped[User | None] = relationship(foreign_keys=[completed_by], lazy="joined")
+    declined_by_user: Mapped[User | None] = relationship(foreign_keys=[declined_by], lazy="joined")
+    cancelled_by_user: Mapped[User | None] = relationship(foreign_keys=[cancelled_by], lazy="joined")
+    events: Mapped[list["DonationEvent"]] = relationship(
+        back_populates="donation", cascade="all, delete-orphan", order_by="DonationEvent.id", lazy="selectin"
+    )
+
+
+class DonationEvent(Base):
+    __tablename__ = "donation_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    donation_id: Mapped[int] = mapped_column(
+        ForeignKey("donations.id", ondelete="CASCADE"), index=True
+    )
+    action: Mapped[str] = mapped_column(String(30))
+    actor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    donation: Mapped[Donation] = relationship(back_populates="events")
+
+
 class Setting(Base):
     __tablename__ = "settings"
     __table_args__ = (
         CheckConstraint("id = 1", name="ck_settings_singleton"),
         CheckConstraint("red_days >= 0", name="ck_settings_red"),
         CheckConstraint("yellow_days > red_days AND yellow_days <= 60", name="ck_settings_yellow"),
+        CheckConstraint(
+            "store_type IN ('produce', 'grocery', 'restaurant')", name="ck_settings_store_type"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     red_days: Mapped[int] = mapped_column(Integer, default=3)
     yellow_days: Mapped[int] = mapped_column(Integer, default=7)
+    business_name: Mapped[str] = mapped_column(String(160), default="Rao General Store")
+    store_type: Mapped[str] = mapped_column(String(30), default="grocery")
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True, default="Udupi")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

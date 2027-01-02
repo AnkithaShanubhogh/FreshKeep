@@ -7,12 +7,15 @@ import {
   ChevronRight,
   CircleDollarSign,
   FileText,
+  HandHeart,
   Lock,
+  PackageCheck,
   Scale,
   Trash2,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { UNIT_KEY } from "../components/DonationBits";
 import { EmptyState, ErrorBanner, PageHeader, PageLoader } from "../components/ui";
 import { useAuth } from "../contexts/AuthContext";
 import { useI18n } from "../i18n";
@@ -201,6 +204,47 @@ export default function ReportsPage() {
             </div>
           </section>
 
+          <section className="card report-donated-card">
+            <div className="section-heading">
+              <div>
+                <h2>{t("reports.donatedTitle")}</h2>
+                <p>{t("reports.donatedHint")}</p>
+              </div>
+              <span className="donated-value-pill">
+                <HandHeart size={15} aria-hidden /> {formatMoney(report.donated_value, lang)}
+              </span>
+            </div>
+            <div className="report-mini-grid donated-mini-grid">
+              <div className="mini-report-card">
+                <span className="mini-report-icon icon-green">
+                  <HandHeart size={20} aria-hidden />
+                </span>
+                <div>
+                  <small>{t("reports.donatedCount")}</small>
+                  <strong>{formatNumber(report.donated_count, lang)}</strong>
+                </div>
+              </div>
+              <div className="mini-report-card">
+                <span className="mini-report-icon icon-teal">
+                  <PackageCheck size={20} aria-hidden />
+                </span>
+                <div>
+                  <small>{t("reports.donatedUnits")}</small>
+                  <strong>{formatNumber(report.donated_units, lang)}</strong>
+                </div>
+              </div>
+              <div className="mini-report-card">
+                <span className="mini-report-icon icon-purple">
+                  <CircleDollarSign size={20} aria-hidden />
+                </span>
+                <div>
+                  <small>{t("reports.donatedTitle")}</small>
+                  <strong>{formatMoney(report.donated_value, lang)}</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <div className="report-columns">
             <section className="card comparison-card">
               <div className="section-heading">
@@ -329,6 +373,35 @@ export default function ReportsPage() {
               )}
             </section>
           </div>
+
+          <section className="card report-list-card report-donations-card">
+            <div className="section-heading">
+              <h2>
+                {t("reports.donatedListTitle")} <span className="count-bubble">{report.donated_count}</span>
+              </h2>
+            </div>
+            {report.donations.length === 0 ? (
+              <EmptyState icon={<HandHeart size={30} />} title={t("reports.noDonations")} />
+            ) : (
+              <ul className="report-donation-list">
+                {report.donations.map((donation) => (
+                  <li key={donation.id}>
+                    <div>
+                      <strong>{donation.food_name}</strong>
+                      <span>
+                        {donation.code} · {t("reports.donatedTo", { ngo: donation.ngo.name })} ·{" "}
+                        {formatNumber(donation.quantity, lang)} {t(UNIT_KEY[donation.unit])}
+                      </span>
+                      {donation.completed_at && <small>{formatDateTime(donation.completed_at, lang)}</small>}
+                    </div>
+                    {donation.estimated_value != null && (
+                      <strong className="text-positive">{formatMoney(donation.estimated_value, lang)}</strong>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       ) : null}
     </div>

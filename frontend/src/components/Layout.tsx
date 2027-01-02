@@ -4,7 +4,10 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  Building2,
   ChevronRight,
+  HandHeart,
+  HeartHandshake,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -15,6 +18,7 @@ import {
   Store,
   Trash2,
   Truck,
+  UserRound,
   X,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -22,6 +26,7 @@ import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { useToast } from "../contexts/ToastContext";
 import type { MessageKey } from "../i18n";
+import type { Role } from "../types";
 
 interface NavItem {
   to: string;
@@ -34,6 +39,7 @@ const NAV: NavItem[] = [
   { to: "/", key: "nav.dashboard", icon: LayoutDashboard },
   { to: "/batches", key: "nav.batches", icon: Boxes },
   { to: "/returns", key: "nav.returns", icon: Truck },
+  { to: "/donations", key: "nav.donations", icon: HandHeart },
   { to: "/waste", key: "nav.waste", icon: Trash2 },
   { to: "/alerts", key: "nav.alerts", icon: Bell },
   { to: "/reports", key: "nav.reports", icon: BarChart3, ownerOnly: true },
@@ -72,8 +78,18 @@ export function LanguageToggle({ className = "" }: { className?: string }) {
   );
 }
 
+function initialsOf(name: string): string {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, shop, logout } = useAuth();
   const { t } = useI18n();
   const { showToast } = useToast();
   const location = useLocation();
@@ -119,12 +135,7 @@ export default function Layout() {
 
   if (!user) return null;
 
-  const initials = user.full_name
-    .split(" ")
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const initials = initialsOf(user.full_name);
 
   return (
     <div className="app-shell">
@@ -133,7 +144,7 @@ export default function Layout() {
           <BrandMark />
           <div className="shop-chip">
             <Store size={15} aria-hidden />
-            <span>Rao General Store</span>
+            <span>{shop?.name || t("app.name")}</span>
           </div>
         </div>
 
@@ -164,7 +175,7 @@ export default function Layout() {
         <div className="sidebar-foot">
           <LanguageToggle className="lang-toggle-side" />
           <div className="user-card">
-            <div className="avatar">{initials}</div>
+            <div className={`avatar avatar-${user.role}`}>{initials}</div>
             <div className="user-card-text">
               <strong>{user.full_name}</strong>
               <span>{t(`role.${user.role}`)}</span>
@@ -208,12 +219,9 @@ export default function Layout() {
           </span>
           <span>{t("nav.addBatch")}</span>
         </NavLink>
-        <NavLink to="/returns" className={({ isActive }) => `bottom-link ${isActive ? "active" : ""}`}>
-          <span className="bottom-icon-wrap">
-            <Truck size={21} aria-hidden />
-            {unread > 0 && <span className="bottom-dot" aria-hidden />}
-          </span>
-          <span>{t("nav.returns")}</span>
+        <NavLink to="/donations" className={({ isActive }) => `bottom-link ${isActive || location.pathname.startsWith("/donations") ? "active" : ""}`}>
+          <HandHeart size={21} aria-hidden />
+          <span>{t("nav.donations")}</span>
         </NavLink>
         <button
           type="button"
@@ -231,7 +239,7 @@ export default function Layout() {
             <div className="sheet-handle" aria-hidden />
             <div className="sheet-head">
               <div className="user-card user-card-sheet">
-                <div className="avatar">{initials}</div>
+                <div className={`avatar avatar-${user.role}`}>{initials}</div>
                 <div className="user-card-text">
                   <strong>{user.full_name}</strong>
                   <span>{t("more.signedInAs", { name: `@${user.username}` })}</span>
@@ -274,11 +282,98 @@ export default function Layout() {
   );
 }
 
-export function RoleBadge({ role }: { role: "owner" | "staff" }) {
+export function NgoLayout() {
+  const { user, logout } = useAuth();
+  const { t } = useI18n();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  }, [location.pathname]);
+
+  if (!user) return null;
+
+  const initials = initialsOf(user.full_name);
+  const orgName = user.ngo_name || user.full_name;
+
+  const handleLogout = () => {
+    logout();
+    showToast(t("auth.loggedOut"), "info");
+    navigate("/login", { replace: true });
+  };
+
+  return (
+    <div className="ngo-shell">
+      <header className="ngo-topbar">
+        <div className="ngo-topbar-inner">
+          <div className="ngo-topbar-left">
+            <BrandMark compact />
+            <span className="ngo-portal-chip">
+              <HeartHandshake size={15} aria-hidden /> {t("ngo.portalName")}
+            </span>
+          </div>
+
+          <nav className="ngo-topnav" aria-label={t("ngo.portalName")}>
+            <NavLink to="/ngo" end className={({ isActive }) => `ngo-nav-link ${isActive ? "active" : ""}`}>
+              <HandHeart size={18} aria-hidden /> {t("ngo.navDonations")}
+            </NavLink>
+            <NavLink to="/ngo/profile" className={({ isActive }) => `ngo-nav-link ${isActive ? "active" : ""}`}>
+              <Building2 size={18} aria-hidden /> {t("ngo.navProfile")}
+            </NavLink>
+          </nav>
+
+          <div className="ngo-topbar-right">
+            <LanguageToggle className="lang-toggle-compact" />
+            <div className="ngo-user-chip" title={`${orgName} · @${user.username}`}>
+              <span className="avatar avatar-ngo">{initials}</span>
+              <span className="ngo-user-text">
+                <strong>{orgName}</strong>
+                <small>
+                  <UserRound size={12} aria-hidden /> @{user.username}
+                </small>
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm ngo-logout-btn"
+              onClick={handleLogout}
+            >
+              <LogOut size={16} aria-hidden /> <span>{t("nav.logout")}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="ngo-main">
+        <Outlet />
+      </main>
+
+      <nav className="ngo-bottom-nav" aria-label={t("ngo.portalName")}>
+        <NavLink to="/ngo" end className={({ isActive }) => `ngo-bottom-link ${isActive ? "active" : ""}`}>
+          <HandHeart size={21} aria-hidden />
+          <span>{t("ngo.navDonations")}</span>
+        </NavLink>
+        <NavLink to="/ngo/profile" className={({ isActive }) => `ngo-bottom-link ${isActive ? "active" : ""}`}>
+          <Building2 size={21} aria-hidden />
+          <span>{t("ngo.navProfile")}</span>
+        </NavLink>
+        <button type="button" className="ngo-bottom-link" onClick={handleLogout}>
+          <LogOut size={21} aria-hidden />
+          <span>{t("nav.logout")}</span>
+        </button>
+      </nav>
+    </div>
+  );
+}
+
+export function RoleBadge({ role }: { role: Role }) {
   const { t } = useI18n();
   return (
     <span className={`role-badge role-${role}`}>
       {role === "owner" && <ShieldCheck size={14} aria-hidden />}
+      {role === "ngo" && <HeartHandshake size={14} aria-hidden />}
       {t(`role.${role}`)}
     </span>
   );

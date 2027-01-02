@@ -51,6 +51,22 @@ def update_user(user_id: int, payload: UserUpdate, _: OwnerUser, db: DbSession) 
         raise AppError(404, "USER_NOT_FOUND", "That account does not exist.")
     changes = payload.model_dump(exclude_unset=True)
 
+    if user.role == "ngo":
+        # NGO accounts are linked to an NGO record: only active status and password can change here.
+        if (changes.get("role") not in (None, "ngo")) or (changes.get("full_name") not in (None, user.full_name)):
+            raise AppError(
+                409,
+                "NGO_ACCOUNT_MANAGED",
+                "Manage this NGO account from the NGO directory instead of changing its role or name.",
+            )
+        if "is_active" in changes and changes["is_active"] is not None:
+            user.is_active = changes["is_active"]
+        if changes.get("new_password"):
+            user.password_hash = hash_password(changes["new_password"])
+        db.commit()
+        db.refresh(user)
+        return serialize_user(user)
+
     new_role = changes.get("role", user.role)
     new_active = changes.get("is_active", user.is_active)
     if user.role == "owner" and user.is_active and (new_role != "owner" or not new_active):
@@ -67,9 +83,6 @@ def update_user(user_id: int, payload: UserUpdate, _: OwnerUser, db: DbSession) 
         user.password_hash = hash_password(changes["new_password"])
     db.commit()
     db.refresh(user)
-    if user.is_active:
-        sync_alerts(db, user_ids=[user.id])
-    else:
-        # Disabled accounts should not keep stale alerts if they are reactivated later.
-        sync_alerts(db, user_ids=[user.id])
+    # Keep alert rows in sync with active state; disabled accounts should not keep stale alerts.
+    sync_alerts(db, user_ids=[user.id])
     return serialize_user(user)

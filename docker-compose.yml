@@ -34,6 +34,10 @@ services:
       STAFF_USERNAME: ${STAFF_USERNAME:-staff}
       STAFF_PASSWORD: ${STAFF_PASSWORD:-Staff@1234}
       STAFF_FULL_NAME: ${STAFF_FULL_NAME:-Ravi Kumar}
+      NGO_USERNAME: ${NGO_USERNAME:-ngo}
+      NGO_PASSWORD: ${NGO_PASSWORD:-Ngo@1234}
+      NGO_FULL_NAME: ${NGO_FULL_NAME:-Annapoorna Meal Trust}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
     depends_on:
       db:

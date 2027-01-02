@@ -14,6 +14,7 @@ import "./styles-shell.css";
 import "./styles-dashboard.css";
 import "./styles-returns.css";
 import "./styles-pages.css";
+import "./styles-donations.css";
 import App from "./App";
 
 registerSW({ immediate: true });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { I18nProvider, useI18n } from "./i18n";
+import { I18nProvider, en, kn, useI18n } from "./i18n";
 
 function Sample() {
   const { lang, setLang, t, errorText, locale } = useI18n();
@@ -50,5 +50,29 @@ describe("i18n", () => {
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByTestId("lang")).toHaveTextContent("en");
     expect(screen.getByTestId("app-name")).toHaveTextContent("FreshKeep");
+  });
+
+  it("keeps English and Kannada dictionaries in key parity with non-empty values", () => {
+    const enKeys = Object.keys(en).sort();
+    const knKeys = Object.keys(kn).sort();
+    expect(knKeys).toEqual(enKeys);
+    for (const key of enKeys) {
+      const messageKey = key as keyof typeof en;
+      expect(en[messageKey].trim().length).toBeGreaterThan(0);
+      expect(kn[messageKey].trim().length).toBeGreaterThan(0);
+    }
+    // Donation and registration error codes used by both backends have translations.
+    for (const code of [
+      "DONATION_PAST_SAFE_TIME",
+      "NGO_ACCOUNT_MANAGED",
+      "NGO_HAS_DONATIONS",
+      "NGO_FOOD_TYPE_NOT_ACCEPTED",
+      "SAFETY_CONFIRMATION_REQUIRED",
+      "REGISTRATION_DISABLED",
+      "USERNAME_EXISTS",
+      "NGO_NAME_EXISTS",
+    ]) {
+      expect(kn[`errors.${code}` as keyof typeof en]).toBeTruthy();
+    }
   });
 });

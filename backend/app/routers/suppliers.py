@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
-from ..deps import CurrentUser, DbSession, OwnerUser
+from ..deps import ShopUser, DbSession, OwnerUser
 from ..domain import percent
 from ..errors import AppError
 from ..models import Supplier
@@ -28,7 +28,7 @@ def _ensure_unique_name(db: DbSession, name: str, exclude_id: int | None = None)
 
 @router.get("")
 def list_suppliers(
-    user: CurrentUser,
+    user: ShopUser,
     db: DbSession,
     include_inactive: bool = Query(default=False),
 ) -> list[dict]:
@@ -41,7 +41,7 @@ def list_suppliers(
 
 
 @router.get("/{supplier_id}")
-def get_supplier(supplier_id: int, _: CurrentUser, db: DbSession) -> dict:
+def get_supplier(supplier_id: int, _: ShopUser, db: DbSession) -> dict:
     return serialize_supplier(_get_supplier(db, supplier_id))
 
 

@@ -3,7 +3,7 @@ from decimal import Decimal
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
-from ..deps import CurrentUser, DbSession
+from ..deps import ShopUser, DbSession
 from ..domain import compute_batch_state, current_month_key, local_today, money
 from ..models import Alert, Batch, SupplierReturn
 from ..services.reports import build_monthly_report
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
 @router.get("")
-def dashboard(user: CurrentUser, db: DbSession) -> dict:
+def dashboard(user: ShopUser, db: DbSession) -> dict:
     settings_row = get_settings_row(db)
     today = local_today()
     batches = db.scalars(select(Batch).where(Batch.quantity_remaining > 0)).all()
@@ -72,5 +72,8 @@ def dashboard(user: CurrentUser, db: DbSession) -> dict:
         summary["month_recovered"] = month_report["recovered"]
         summary["month_lost"] = month_report["lost"]
         summary["month_net"] = month_report["net"]
+        summary["month_donated_count"] = month_report["donated_count"]
+        summary["month_donated_units"] = month_report["donated_units"]
+        summary["month_donated_value"] = month_report["donated_value"]
 
     return summary

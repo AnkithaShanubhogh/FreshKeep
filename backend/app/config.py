@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     staff_username: str = "staff"
     staff_password: str = "Staff@1234"
     staff_full_name: str = "Ravi Kumar"
+    ngo_username: str = "ngo"
+    ngo_password: str = "Ngo@1234"
+    ngo_full_name: str = "Annapoorna Meal Trust"
+    allow_registration: bool = True
     off_timeout_seconds: float = 6.0
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

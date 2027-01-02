@@ -28,7 +28,10 @@ from app.models import User  # noqa: E402
 
 get_settings.cache_clear()
 
-ALL_TABLES = "users, suppliers, products, batches, returns, return_items, alerts, waste_logs, settings"
+ALL_TABLES = (
+    "users, suppliers, products, batches, returns, return_items, alerts, waste_logs, settings, "
+    "ngos, donations, donation_events"
+)
 
 
 @pytest.fixture(scope="session", autouse=True)

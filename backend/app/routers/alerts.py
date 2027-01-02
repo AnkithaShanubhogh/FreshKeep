@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
-from ..deps import CurrentUser, DbSession, OwnerUser
+from ..deps import ShopUser, DbSession, OwnerUser
 from ..domain import local_today
 from ..errors import AppError
 from ..models import Alert
@@ -35,7 +35,7 @@ def _priority(alert: Alert, today) -> tuple:
 
 @router.get("")
 def list_alerts(
-    user: CurrentUser,
+    user: ShopUser,
     db: DbSession,
     unread_only: bool = Query(default=False),
 ) -> dict:
@@ -52,7 +52,7 @@ def list_alerts(
 
 
 @router.patch("/{alert_id}/read")
-def mark_alert_read(alert_id: int, user: CurrentUser, db: DbSession) -> dict:
+def mark_alert_read(alert_id: int, user: ShopUser, db: DbSession) -> dict:
     alert = db.get(Alert, alert_id)
     if alert is None or alert.user_id != user.id:
         raise AppError(404, "ALERT_NOT_FOUND", "That alert no longer exists.")
@@ -63,7 +63,7 @@ def mark_alert_read(alert_id: int, user: CurrentUser, db: DbSession) -> dict:
 
 
 @router.post("/read-all")
-def mark_all_alerts_read(user: CurrentUser, db: DbSession) -> dict:
+def mark_all_alerts_read(user: ShopUser, db: DbSession) -> dict:
     alerts = db.scalars(select(Alert).where(Alert.user_id == user.id, Alert.read_at.is_(None))).all()
     now = _utcnow()
     for alert in alerts:

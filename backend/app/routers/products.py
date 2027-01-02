@@ -6,7 +6,7 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from ..config import get_settings
-from ..deps import CurrentUser, DbSession
+from ..deps import ShopUser, DbSession
 from ..errors import AppError
 from ..models import Product
 from ..serializers import serialize_product
@@ -32,7 +32,7 @@ def _first_category(value: object) -> str | None:
 
 
 @router.get("/lookup/{barcode}")
-async def lookup_barcode(barcode: str, _: CurrentUser, db: DbSession) -> dict:
+async def lookup_barcode(barcode: str, _: ShopUser, db: DbSession) -> dict:
     code = barcode.strip()
     if not BARCODE_RE.fullmatch(code):
         raise AppError(422, "INVALID_BARCODE", "Enter a valid barcode (4 to 32 letters or digits).")
@@ -76,6 +76,7 @@ async def lookup_barcode(barcode: str, _: CurrentUser, db: DbSession) -> dict:
                 "brand": brand,
                 "category": _first_category(item.get("categories")),
                 "image_url": image_url[:500] if image_url else None,
+                "is_food": True,
             },
         }
     except Exception:

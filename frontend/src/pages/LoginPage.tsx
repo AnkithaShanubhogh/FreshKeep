@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   BellRing,
   Eye,
   EyeOff,
+  HeartHandshake,
   IndianRupee,
   LockKeyhole,
   ShieldCheck,
@@ -41,8 +42,10 @@ export default function LoginPage() {
     setSubmitting(true);
     setErrorCode(null);
     try {
-      await login(username, password);
-      navigate(from, { replace: true });
+      const loggedIn = await login(username, password);
+      const destination =
+        loggedIn.role === "ngo" ? "/ngo" : from === "/ngo" || from.startsWith("/ngo/") ? "/" : from;
+      navigate(destination, { replace: true });
     } catch (error) {
       setErrorCode(normalizeError(error));
     } finally {
@@ -50,9 +53,9 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemo(user: "owner" | "staff") {
+  function fillDemo(user: "owner" | "staff" | "ngo") {
     setUsername(user);
-    setPassword(user === "owner" ? "Owner@1234" : "Staff@1234");
+    setPassword(user === "owner" ? "Owner@1234" : user === "staff" ? "Staff@1234" : "Ngo@1234");
     setErrorCode(null);
   }
 
@@ -225,11 +228,25 @@ export default function LoginPage() {
                       <small>{t("auth.demoStaffHint")}</small>
                     </span>
                   </button>
+                  <button type="button" className="demo-account demo-ngo" onClick={() => fillDemo("ngo")}>
+                    <span className="demo-avatar">
+                      <HeartHandshake size={16} aria-hidden />
+                    </span>
+                    <span className="demo-account-text">
+                      <strong>ngo / Ngo@1234</strong>
+                      <small>{t("auth.demoNgoHint")}</small>
+                    </span>
+                  </button>
                 </div>
               </div>
             )}
 
-            <p className="login-footnote">{t("auth.noAccount")}</p>
+            <p className="login-footnote">
+              {t("auth.noAccount")}{" "}
+              <Link to="/register" className="text-link">
+                {t("auth.createAccount")}
+              </Link>
+            </p>
           </div>
         </div>
       </section>

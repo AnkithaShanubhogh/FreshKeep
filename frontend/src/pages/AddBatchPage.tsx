@@ -59,7 +59,13 @@ export default function AddBatchPage() {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>("scan");
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [settings, setSettings] = useState<AppSettings>({ red_days: 3, yellow_days: 7 });
+  const [settings, setSettings] = useState<AppSettings>({
+    red_days: 3,
+    yellow_days: 7,
+    business_name: "",
+    store_type: "grocery",
+    city: null,
+  });
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // scan state
@@ -79,6 +85,7 @@ export default function AddBatchPage() {
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [isFood, setIsFood] = useState(true);
   const [supplierId, setSupplierId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [costPrice, setCostPrice] = useState("");
@@ -125,6 +132,7 @@ export default function AddBatchPage() {
     setBrand(product.brand || "");
     setCategory(product.category || "");
     setImageUrl(product.image_url || "");
+    setIsFood(product.is_food !== false);
   };
 
   const runLookup = useCallback(
@@ -148,6 +156,7 @@ export default function AddBatchPage() {
           setBrand("");
           setCategory("");
           setImageUrl("");
+          setIsFood(true);
           setLookupNotice({ tone: "info", key: "add.notFound" });
         }
         if (fromCamera) setBarcodeInput(code);
@@ -211,6 +220,7 @@ export default function AddBatchPage() {
     setBrand("");
     setCategory("");
     setImageUrl("");
+    setIsFood(true);
     setFieldErrors({});
     setStep("details");
   }
@@ -264,6 +274,7 @@ export default function AddBatchPage() {
         brand: brand.trim() || null,
         category: category.trim() || null,
         image_url: imageUrl || null,
+        is_food: isFood,
       },
       supplier_id: Number(supplierId),
       quantity: qtyNum,
@@ -289,6 +300,7 @@ export default function AddBatchPage() {
     setBrand("");
     setCategory("");
     setImageUrl("");
+    setIsFood(true);
     setSupplierId("");
     setQuantity("1");
     setCostPrice("");
@@ -301,6 +313,26 @@ export default function AddBatchPage() {
     setStep("scan");
     void loadData();
   }
+
+  const storeType = settings.store_type;
+  const storeHintKey =
+    storeType === "produce"
+      ? "add.storeProduceHint"
+      : storeType === "restaurant"
+        ? "add.storeRestaurantHint"
+        : "add.storeGroceryHint";
+  const namePlaceholderKey =
+    storeType === "produce"
+      ? "add.namePlaceholderProduce"
+      : storeType === "restaurant"
+        ? "add.namePlaceholderRestaurant"
+        : "add.namePlaceholderGrocery";
+  const categoryPlaceholderKey =
+    storeType === "produce"
+      ? "add.categoryPlaceholderProduce"
+      : storeType === "restaurant"
+        ? "add.categoryPlaceholderRestaurant"
+        : "add.categoryPlaceholderGrocery";
 
   const steps: { key: Step; label: string }[] = [
     { key: "scan", label: t("add.step1") },
@@ -501,6 +533,10 @@ export default function AddBatchPage() {
                 </div>
               )}
 
+              <InlineNotice tone="info">
+                <Store size={18} aria-hidden /> {t(storeHintKey)}
+              </InlineNotice>
+
               <div className="form-stack">
                 <label className="field">
                   <span className="field-label">
@@ -509,7 +545,7 @@ export default function AddBatchPage() {
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder={t("add.productNamePlaceholder")}
+                    placeholder={t(namePlaceholderKey)}
                     className={fieldErrors.name ? "has-error" : ""}
                     autoFocus={!imageUrl}
                   />
@@ -523,9 +559,17 @@ export default function AddBatchPage() {
                   </label>
                   <label className="field">
                     <span className="field-label">{t("add.category")}</span>
-                    <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder={t("add.categoryPlaceholder")} />
+                    <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder={t(categoryPlaceholderKey)} />
                   </label>
                 </div>
+
+                <label className={`check-line is-food-check ${isFood ? "is-checked" : ""}`}>
+                  <input type="checkbox" checked={isFood} onChange={(e) => setIsFood(e.target.checked)} />
+                  <span>
+                    <strong>{t("add.isFood")}</strong>
+                    <small className="field-hint">{t("add.isFoodHint")}</small>
+                  </span>
+                </label>
               </div>
             </section>
 

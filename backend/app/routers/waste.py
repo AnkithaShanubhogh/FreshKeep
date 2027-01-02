@@ -2,7 +2,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import select
 from sqlalchemy.orm import lazyload
 
-from ..deps import CurrentUser, DbSession
+from ..deps import ShopUser, DbSession
 from ..domain import money, month_bounds_utc, parse_month
 from ..errors import AppError
 from ..models import Batch, WasteLog
@@ -21,7 +21,7 @@ def _month_range_utc(month: str):
 
 @router.get("")
 def list_waste(
-    _: CurrentUser,
+    _: ShopUser,
     db: DbSession,
     month: str | None = Query(default=None, description="Filter by month in YYYY-MM format"),
 ) -> list[dict]:
@@ -38,7 +38,7 @@ def list_waste(
 
 
 @router.post("", status_code=201)
-def create_waste(payload: WasteCreate, user: CurrentUser, db: DbSession) -> dict:
+def create_waste(payload: WasteCreate, user: ShopUser, db: DbSession) -> dict:
     batch = db.scalar(
         select(Batch)
         .options(lazyload(Batch.product), lazyload(Batch.supplier), lazyload(Batch.creator))

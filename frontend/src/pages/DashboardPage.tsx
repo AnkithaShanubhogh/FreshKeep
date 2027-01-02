@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleAlert,
+  HandHeart,
   IndianRupee,
   PackagePlus,
   ScanBarcode,
@@ -221,6 +222,25 @@ export default function DashboardPage() {
                 <strong>{formatMoney(net, lang)}</strong>
               </div>
             </div>
+            <div className="month-stat stat-donated">
+              <span className="month-stat-icon">
+                <HandHeart size={20} aria-hidden />
+                {(summary.month_donated_count ?? 0) > 0 && (
+                  <span className="month-stat-count">
+                    {formatNumber(summary.month_donated_count ?? 0, lang)}
+                  </span>
+                )}
+              </span>
+              <div>
+                <small>{t("dashboard.donated")}</small>
+                <strong>{formatMoney(summary.month_donated_value ?? 0, lang)}</strong>
+                <span className="month-stat-note">
+                  {t("dashboard.donatedItems", {
+                    count: formatNumber(summary.month_donated_units ?? 0, lang),
+                  })}
+                </span>
+              </div>
+            </div>
           </div>
         </section>
       )}
@@ -242,6 +262,12 @@ export default function DashboardPage() {
                 <Truck size={22} aria-hidden />
               </span>
               <span>{t("dashboard.prepareReturn")}</span>
+            </Link>
+            <Link to="/donations" className="quick-action qa-teal">
+              <span className="quick-icon">
+                <HandHeart size={22} aria-hidden />
+              </span>
+              <span>{t("dashboard.donate")}</span>
             </Link>
             <Link to="/waste" className="quick-action qa-orange">
               <span className="quick-icon">

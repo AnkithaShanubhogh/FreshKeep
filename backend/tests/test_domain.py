@@ -4,12 +4,15 @@ from decimal import Decimal
 import pytest
 
 from app.domain import (
+    batch_donation_block_reason,
     classify_days,
     compute_batch_state,
     compute_return_deadline,
     current_month_key,
     desired_alerts_for_batch,
+    end_of_day_utc,
     expected_refund,
+    haversine_km,
     month_bounds_utc,
     money,
     worst_status,
@@ -230,3 +233,30 @@ def test_invalid_month_and_current_month_key():
     with pytest.raises(ValueError):
         month_bounds_utc("Dec-2026")
     assert current_month_key(date(2026, 2, 5)) == "2026-02"
+
+
+def test_haversine_distance_between_dakshina_kannada_towns():
+    assert haversine_km(13.3409, 74.7421, 13.3409, 74.7421) == 0.0
+    udupi_manipal = haversine_km(13.3409, 74.7421, 13.3525, 74.7856)
+    assert 4.0 < udupi_manipal < 5.5
+    assert haversine_km(13.3525, 74.7856, 13.3409, 74.7421) == pytest.approx(udupi_manipal, abs=1e-9)
+    udupi_mangaluru = haversine_km(13.3409, 74.7421, 12.9141, 74.8560)
+    assert 45 < udupi_mangaluru < 65
+
+
+def test_batch_donation_eligibility_rules():
+    today = date(2027, 1, 10)
+    eligible = dict(is_food=True, quantity_remaining=4, expiry_date=date(2027, 1, 14), yellow_days=7, today=today)
+    assert batch_donation_block_reason(**eligible) is None
+    # Exactly on the yellow boundary and expiring today are still safe to donate.
+    assert batch_donation_block_reason(**{**eligible, "expiry_date": date(2027, 1, 17)}) is None
+    assert batch_donation_block_reason(**{**eligible, "expiry_date": today}) is None
+    assert batch_donation_block_reason(**{**eligible, "is_food": False}) == "NOT_FOOD"
+    assert batch_donation_block_reason(**{**eligible, "quantity_remaining": 0}) == "NO_STOCK"
+    assert batch_donation_block_reason(**{**eligible, "expiry_date": date(2027, 1, 9)}) == "EXPIRED_BATCH"
+    assert batch_donation_block_reason(**{**eligible, "expiry_date": date(2027, 1, 18)}) == "NOT_EXPIRING_SOON"
+
+
+def test_end_of_day_utc_uses_local_timezone():
+    # 23:59:59 Asia/Kolkata is 18:29:59 UTC.
+    assert end_of_day_utc(date(2027, 1, 10)) == datetime(2027, 1, 10, 18, 29, 59, tzinfo=timezone.utc)

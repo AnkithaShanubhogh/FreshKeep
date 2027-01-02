@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -13,6 +14,10 @@ from .config import get_settings
 MONEY_QUANT = Decimal("0.01")
 PCT_QUANT = Decimal("0.01")
 STATUS_RANK = {"green": 0, "yellow": 1, "red": 2}
+FOOD_TYPES = ("packaged", "cooked", "bakery", "produce", "dairy", "other")
+DONATION_UNITS = ("units", "packs", "meals", "kg")
+DONATION_STATUSES = ("requested", "scheduled", "completed", "declined", "cancelled")
+EARTH_RADIUS_KM = 6371.0088
 
 
 def to_decimal(value: Decimal | int | float | str) -> Decimal:
@@ -178,3 +183,41 @@ def month_bounds_utc(month: str, tz_name: str | None = None) -> tuple[datetime, 
 def current_month_key(today: date | None = None) -> str:
     day = today or local_today()
     return f"{day.year:04d}-{day.month:02d}"
+
+
+def end_of_day_utc(value: date) -> datetime:
+    """Last safe moment of a local calendar day (used as best-before for batch donations)."""
+    return datetime.combine(value, time(23, 59, 59), tzinfo=local_zone()).astimezone(timezone.utc)
+
+
+def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Great-circle distance between two WGS84 coordinates in kilometres."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lng2 - lng1)
+    a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(a)))
+
+
+def batch_donation_block_reason(
+    *,
+    is_food: bool,
+    quantity_remaining: int,
+    expiry_date: date,
+    yellow_days: int,
+    today: date,
+) -> str | None:
+    """Return an error code when a batch cannot be donated, or None when it is eligible.
+
+    Only safe, not-yet-expired food that expires within the shop's yellow window may be donated.
+    """
+    if not is_food:
+        return "NOT_FOOD"
+    if quantity_remaining <= 0:
+        return "NO_STOCK"
+    days_to_expiry = (expiry_date - today).days
+    if days_to_expiry < 0:
+        return "EXPIRED_BATCH"
+    if days_to_expiry > yellow_days:
+        return "NOT_EXPIRING_SOON"
+    return None

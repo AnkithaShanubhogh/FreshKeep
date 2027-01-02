@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, lazyload
 
-from ..deps import CurrentUser, DbSession
+from ..deps import ShopUser, DbSession
 from ..domain import compute_batch_state, expected_refund, local_today, money
 from ..errors import AppError
 from ..models import Batch, ReturnItem, Supplier, SupplierReturn
@@ -40,7 +40,7 @@ def _lock_batch(db: Session, batch_id: int) -> Batch | None:
 
 @router.get("")
 def list_returns(
-    _: CurrentUser,
+    _: ShopUser,
     db: DbSession,
     status: Literal["draft", "sent", "refunded", "cancelled"] | None = Query(default=None),
     supplier_id: int | None = Query(default=None, ge=1),
@@ -56,7 +56,7 @@ def list_returns(
 
 
 @router.get("/returnable")
-def returnable_batches(_: CurrentUser, db: DbSession) -> list[dict]:
+def returnable_batches(_: ShopUser, db: DbSession) -> list[dict]:
     settings_row = get_settings_row(db)
     today = local_today()
     rows = db.scalars(
@@ -102,7 +102,7 @@ def returnable_batches(_: CurrentUser, db: DbSession) -> list[dict]:
 
 
 @router.post("", status_code=201)
-def create_return(payload: ReturnCreate, user: CurrentUser, db: DbSession) -> dict:
+def create_return(payload: ReturnCreate, user: ShopUser, db: DbSession) -> dict:
     supplier = db.get(Supplier, payload.supplier_id)
     if supplier is None:
         raise AppError(404, "SUPPLIER_NOT_FOUND", "That supplier does not exist.")
@@ -163,7 +163,7 @@ def create_return(payload: ReturnCreate, user: CurrentUser, db: DbSession) -> di
 
 
 @router.patch("/{return_id}")
-def update_return(return_id: int, payload: ReturnAction, user: CurrentUser, db: DbSession) -> dict:
+def update_return(return_id: int, payload: ReturnAction, user: ShopUser, db: DbSession) -> dict:
     ret = db.scalar(
         select(SupplierReturn)
         .options(

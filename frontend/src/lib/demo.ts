@@ -22,15 +22,35 @@ import type {
   BatchCreateInput,
   BatchStatus,
   DashboardSummary,
+  Donation,
+  DonationActionInput,
+  DonationCreateInput,
+  DonationEvent,
+  DonationSource,
+  DonationStatus,
+  DonationUnit,
+  FoodType,
   Lang,
+  MeResponse,
   MonthlyReport,
+  Ngo,
+  NgoAccountInput,
+  NgoDonationActionInput,
+  NgoGeocodeResult,
+  NgoInput,
+  NgoListParams,
+  NgoProfileInput,
   Product,
   ProductLookupResult,
+  RegisterInput,
   ReturnActionInput,
   ReturnableGroup,
   ReturnCreateInput,
   ReturnStatus,
   Role,
+  SettingsUpdateInput,
+  ShopProfile,
+  StoreType,
   Supplier,
   SupplierInput,
   SupplierReturn,
@@ -45,6 +65,13 @@ import type {
 
 const DB_KEY = "eg_demo_db_v1";
 
+const FOOD_TYPES: FoodType[] = ["packaged", "cooked", "bakery", "produce", "dairy", "other"];
+const STORE_TYPES: StoreType[] = ["produce", "grocery", "restaurant"];
+const DONATION_UNITS: DonationUnit[] = ["units", "packs", "meals", "kg"];
+const DONATION_STATUSES: DonationStatus[] = ["requested", "scheduled", "completed", "declined", "cancelled"];
+const PHONE_RE = /^\+?[0-9][0-9\s\-()]{6,24}$/;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 interface RawUser {
   id: number;
   username: string;
@@ -53,6 +80,7 @@ interface RawUser {
   is_active: boolean;
   password: string;
   created_at: string;
+  ngo_id?: number | null;
 }
 
 interface RawProduct {
@@ -62,6 +90,7 @@ interface RawProduct {
   brand: string | null;
   category: string | null;
   image_url: string | null;
+  is_food: boolean;
   created_at: string;
 }
 
@@ -134,6 +163,76 @@ interface RawWaste {
   created_at: string;
 }
 
+interface RawNgo {
+  id: number;
+  name: string;
+  contact_person: string;
+  phone: string;
+  email: string | null;
+  address_line: string;
+  area: string | null;
+  city: string;
+  district: string | null;
+  state: string;
+  pincode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  accepted_food_types: FoodType[];
+  pickup_hours: string | null;
+  notes: string | null;
+  is_active: boolean;
+  accepting_donations: boolean;
+  is_verified: boolean;
+  created_by: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawDonationEvent {
+  id: number;
+  donation_id: number;
+  action: string;
+  actor_id: number | null;
+  actor_name: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+interface RawDonation {
+  id: number;
+  source: DonationSource;
+  status: DonationStatus;
+  batch_id: number | null;
+  ngo_id: number;
+  food_name: string;
+  brand: string | null;
+  food_type: FoodType;
+  quantity: number;
+  unit: DonationUnit;
+  best_before_at: string;
+  pickup_window_start: string;
+  pickup_window_end: string;
+  pickup_address: string;
+  contact_name: string;
+  contact_phone: string;
+  notes: string | null;
+  safety_confirmed: boolean;
+  estimated_value: number | null;
+  decline_reason: string | null;
+  pickup_at: string | null;
+  scheduled_at: string | null;
+  scheduled_by: number | null;
+  completed_at: string | null;
+  completed_by: number | null;
+  declined_at: string | null;
+  declined_by: number | null;
+  cancelled_at: string | null;
+  cancelled_by: number | null;
+  created_by: number;
+  created_at: string;
+  updated_at: string;
+}
+
 interface DemoDB {
   users: RawUser[];
   suppliers: Supplier[];
@@ -143,9 +242,177 @@ interface DemoDB {
   return_items: RawReturnItem[];
   alerts: RawAlert[];
   waste_logs: RawWaste[];
-  settings: { red_days: number; yellow_days: number; updated_at: string };
+  ngos: RawNgo[];
+  donations: RawDonation[];
+  donation_events: RawDonationEvent[];
+  settings: {
+    red_days: number;
+    yellow_days: number;
+    business_name: string;
+    store_type: StoreType;
+    city: string | null;
+    updated_at: string;
+  };
   counters: Record<string, number>;
 }
+
+interface SeedNgo {
+  name: string;
+  contact_person: string;
+  phone: string;
+  email: string;
+  address_line: string;
+  area: string;
+  city: string;
+  district: string;
+  pincode: string;
+  latitude: number;
+  longitude: number;
+  accepted_food_types: FoodType[];
+  pickup_hours: string;
+  notes: string;
+  is_verified: boolean;
+}
+
+// Sample NGOs around Udupi and Mangaluru districts. Contacts are fictional demo data.
+const DEMO_NGOS: SeedNgo[] = [
+  {
+    name: "Annapoorna Meal Trust",
+    contact_person: "Sneha Kamath",
+    phone: "9000000001",
+    email: "hello@annapoorna.example",
+    address_line: "Near Kadiyali Bus Stand, Kadiyali",
+    area: "Kadiyali",
+    city: "Udupi",
+    district: "Udupi",
+    pincode: "576101",
+    latitude: 13.3409,
+    longitude: 74.7421,
+    accepted_food_types: ["packaged", "cooked", "bakery", "produce", "dairy"],
+    pickup_hours: "8:00 AM - 8:00 PM",
+    notes: "Accepts surplus meals and near-expiry packaged food. Pickup van available on call.",
+    is_verified: true,
+  },
+  {
+    name: "Manipal Student Food Share",
+    contact_person: "Rohan Shetty",
+    phone: "9000000002",
+    email: "care@manipalfoodshare.example",
+    address_line: "Tiger Circle Road, Eshwar Nagar",
+    area: "Manipal",
+    city: "Udupi",
+    district: "Udupi",
+    pincode: "576104",
+    latitude: 13.3525,
+    longitude: 74.7856,
+    accepted_food_types: ["packaged", "cooked", "bakery", "produce"],
+    pickup_hours: "9:00 AM - 9:00 PM",
+    notes: "Hostel and student kitchen surplus is collected every evening.",
+    is_verified: true,
+  },
+  {
+    name: "Kundapura Coastal Food Aid",
+    contact_person: "Divya Poojary",
+    phone: "9000000003",
+    email: "team@coastalfoodaid.example",
+    address_line: "Main Road, Near Gandhi Park",
+    area: "Kundapura",
+    city: "Kundapura",
+    district: "Udupi",
+    pincode: "576201",
+    latitude: 13.6267,
+    longitude: 74.6902,
+    accepted_food_types: ["packaged", "cooked", "produce"],
+    pickup_hours: "9:00 AM - 6:00 PM",
+    notes: "Serves coastal fishing families. Call before 4 PM for same-day pickup.",
+    is_verified: false,
+  },
+  {
+    name: "Karkala Grama Seva Trust",
+    contact_person: "Ganesh Hegde",
+    phone: "9000000004",
+    email: "gramaseva@karkala.example",
+    address_line: "Car Street, Near Clock Tower",
+    area: "Karkala",
+    city: "Karkala",
+    district: "Udupi",
+    pincode: "574104",
+    latitude: 13.2144,
+    longitude: 74.9923,
+    accepted_food_types: ["packaged", "produce", "dairy"],
+    pickup_hours: "8:30 AM - 5:30 PM",
+    notes: "Temple and ration distribution centre. Packaged and dairy items preferred.",
+    is_verified: false,
+  },
+  {
+    name: "Mangaluru Food Bank",
+    contact_person: "Farhan Ahmed",
+    phone: "9000000005",
+    email: "connect@mangalurufoodbank.example",
+    address_line: "Near City Bus Stand, Hampankatta",
+    area: "Hampankatta",
+    city: "Mangaluru",
+    district: "Dakshina Kannada",
+    pincode: "575001",
+    latitude: 12.9141,
+    longitude: 74.856,
+    accepted_food_types: ["packaged", "cooked", "bakery", "produce", "dairy", "other"],
+    pickup_hours: "7:00 AM - 10:00 PM",
+    notes: "Large volunteer network with refrigerated pickup for cooked food.",
+    is_verified: true,
+  },
+  {
+    name: "Surathkal Share-a-Meal",
+    contact_person: "Meera Nayak",
+    phone: "9000000006",
+    email: "shareameal@surathkal.example",
+    address_line: "NITK Main Gate Road, Idya",
+    area: "Surathkal",
+    city: "Mangaluru",
+    district: "Dakshina Kannada",
+    pincode: "575014",
+    latitude: 13.0068,
+    longitude: 74.7943,
+    accepted_food_types: ["packaged", "cooked", "bakery"],
+    pickup_hours: "10:00 AM - 9:00 PM",
+    notes: "Collects cooked meals and bakery surplus around Surathkal and Kulai.",
+    is_verified: true,
+  },
+  {
+    name: "Moodbidri Annadana Foundation",
+    contact_person: "Prakash Jain",
+    phone: "9000000007",
+    email: "annadana@moodbidri.example",
+    address_line: "Near Jain Math, Moodbidri Main Road",
+    area: "Moodbidri",
+    city: "Moodbidri",
+    district: "Dakshina Kannada",
+    pincode: "574227",
+    latitude: 13.069,
+    longitude: 74.995,
+    accepted_food_types: ["packaged", "cooked", "dairy"],
+    pickup_hours: "8:00 AM - 7:00 PM",
+    notes: "Runs a daily community kitchen. No raw produce.",
+    is_verified: false,
+  },
+  {
+    name: "Puttur Helping Hands",
+    contact_person: "Shruthi Rai",
+    phone: "9000000008",
+    email: "helpinghands@puttur.example",
+    address_line: "Main Road, Near Private Bus Stand",
+    area: "Puttur",
+    city: "Puttur",
+    district: "Dakshina Kannada",
+    pincode: "574201",
+    latitude: 12.759,
+    longitude: 75.201,
+    accepted_food_types: ["packaged", "produce", "bakery"],
+    pickup_hours: "9:00 AM - 6:00 PM",
+    notes: "Village outreach team. Packaged groceries and bakery items only.",
+    is_verified: false,
+  },
+];
 
 let memoryDb: DemoDB | null = null;
 let memoryToken: string | null = null;
@@ -170,6 +437,46 @@ function nextId(db: DemoDB, key: string): number {
 
 /* ------------------------------------------------------------------ seed */
 
+function addSeedNgos(db: DemoDB, ownerId: number, now: string): void {
+  const created: RawNgo[] = DEMO_NGOS.map((item) => ({
+    id: nextId(db, "ngo"),
+    name: item.name,
+    contact_person: item.contact_person,
+    phone: item.phone,
+    email: item.email,
+    address_line: item.address_line,
+    area: item.area,
+    city: item.city,
+    district: item.district,
+    state: "Karnataka",
+    pincode: item.pincode,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    accepted_food_types: [...item.accepted_food_types],
+    pickup_hours: item.pickup_hours,
+    notes: item.notes,
+    is_active: true,
+    accepting_donations: true,
+    is_verified: item.is_verified,
+    created_by: ownerId,
+    created_at: now,
+    updated_at: now,
+  }));
+  db.ngos.push(...created);
+  if (created[0] && !db.users.some((u) => u.role === "ngo")) {
+    db.users.push({
+      id: nextId(db, "user"),
+      username: "ngo",
+      full_name: created[0].name,
+      role: "ngo",
+      is_active: true,
+      password: "Ngo@1234",
+      created_at: now,
+      ngo_id: created[0].id,
+    });
+  }
+}
+
 function buildSeed(): DemoDB {
   const now = isoNow();
   const today = todayIST();
@@ -182,7 +489,17 @@ function buildSeed(): DemoDB {
     return_items: [],
     alerts: [],
     waste_logs: [],
-    settings: { red_days: 3, yellow_days: 7, updated_at: now },
+    ngos: [],
+    donations: [],
+    donation_events: [],
+    settings: {
+      red_days: 3,
+      yellow_days: 7,
+      business_name: "Rao General Store",
+      store_type: "grocery",
+      city: "Udupi",
+      updated_at: now,
+    },
     counters: {},
   };
 
@@ -194,6 +511,7 @@ function buildSeed(): DemoDB {
     is_active: true,
     password: "Owner@1234",
     created_at: now,
+    ngo_id: null,
   };
   const staff: RawUser = {
     id: nextId(db, "user"),
@@ -203,6 +521,7 @@ function buildSeed(): DemoDB {
     is_active: true,
     password: "Staff@1234",
     created_at: now,
+    ngo_id: null,
   };
   db.users.push(owner, staff);
 
@@ -243,6 +562,7 @@ function buildSeed(): DemoDB {
     quantity: number,
     cost: number,
     expiryOffset: number,
+    isFood = true,
   ): RawBatch => {
     const product: RawProduct = {
       id: nextId(db, "product"),
@@ -251,6 +571,7 @@ function buildSeed(): DemoDB {
       brand,
       category,
       image_url: null,
+      is_food: isFood,
       created_at: now,
     };
     db.products.push(product);
@@ -279,10 +600,10 @@ function buildSeed(): DemoDB {
   addBatch("Amul Butter 500g", "Amul", "Dairy", "8901262010016", lakshmi, 12, 240, 2);
   const tea = addBatch("Tata Tea Gold 500g", "Tata", "Beverages", "8901030512345", lakshmi, 20, 220, 6);
   const oil = addBatch("Fortune Sunflower Oil 1L", "Fortune", "Cooking Oil", "8906004860011", sunrise, 30, 140, 45);
-  addBatch("Colgate Strong Teeth 200g", "Colgate", "Oral Care", "8901314010010", sunrise, 15, 95, 22);
+  addBatch("Colgate Strong Teeth 200g", "Colgate", "Oral Care", "8901314010010", sunrise, 15, 95, 22, false);
   const parle = addBatch("Parle-G 800g", "Parle", "Biscuits", "8901719100015", lakshmi, 25, 50, 60);
   addBatch("Britannia Good Day 200g", "Britannia", "Biscuits", "8901063010012", carewell, 8, 30, -1);
-  const handwash = addBatch("Dettol Handwash 200ml", "Dettol", "Personal Care", "8901396310018", carewell, 10, 160, 180);
+  const handwash = addBatch("Dettol Handwash 200ml", "Dettol", "Personal Care", "8901396310018", carewell, 10, 160, 180, false);
 
   // Sent return awaiting refund (reserved from stock).
   const sentExpected = expectedRefund(5, oil.cost_price, oil.refund_percentage);
@@ -370,6 +691,7 @@ function buildSeed(): DemoDB {
     created_at: now,
   });
 
+  addSeedNgos(db, owner.id, now);
   syncAlerts(db);
   saveDb(db);
   return db;
@@ -377,13 +699,86 @@ function buildSeed(): DemoDB {
 
 /* --------------------------------------------------------------- storage */
 
+const SEED_NON_FOOD_BARCODES = new Set(["8901314010010", "8901396310018"]);
+
+/** Additive migration for demo databases saved before donations were introduced. */
+function migrateDb(db: DemoDB): boolean {
+  let changed = false;
+  if (!db.counters) {
+    db.counters = {};
+    changed = true;
+  }
+  if (!Array.isArray(db.ngos)) {
+    db.ngos = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.donations)) {
+    db.donations = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.donation_events)) {
+    db.donation_events = [];
+    changed = true;
+  }
+  if (!db.settings.business_name) {
+    db.settings.business_name = "Rao General Store";
+    changed = true;
+  }
+  if (!STORE_TYPES.includes(db.settings.store_type)) {
+    db.settings.store_type = "grocery";
+    changed = true;
+  }
+  if (db.settings.city === undefined) {
+    db.settings.city = "Udupi";
+    changed = true;
+  }
+  for (const user of db.users) {
+    if (user.ngo_id === undefined) {
+      user.ngo_id = null;
+      changed = true;
+    }
+  }
+  for (const product of db.products) {
+    if (typeof product.is_food !== "boolean") {
+      product.is_food = !(
+        SEED_NON_FOOD_BARCODES.has(product.barcode || "") ||
+        product.name === "Colgate Strong Teeth 200g" ||
+        product.name === "Dettol Handwash 200ml"
+      );
+      changed = true;
+    }
+  }
+  if (db.ngos.length === 0) {
+    const owner = db.users.find((u) => u.role === "owner") || db.users[0];
+    if (owner) {
+      addSeedNgos(db, owner.id, isoNow());
+      changed = true;
+    }
+  } else if (!db.users.some((u) => u.role === "ngo")) {
+    db.users.push({
+      id: nextId(db, "user"),
+      username: "ngo",
+      full_name: db.ngos[0].name,
+      role: "ngo",
+      is_active: true,
+      password: "Ngo@1234",
+      created_at: isoNow(),
+      ngo_id: db.ngos[0].id,
+    });
+    changed = true;
+  }
+  return changed;
+}
+
 function loadDb(): DemoDB {
   try {
     const raw = localStorage.getItem(DB_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DemoDB;
       if (parsed && parsed.users && parsed.batches && parsed.settings) {
+        const changed = migrateDb(parsed);
         memoryDb = parsed;
+        if (changed) saveDb(parsed);
         return parsed;
       }
     }
@@ -447,13 +842,38 @@ function requireOwner(db: DemoDB): RawUser {
   return user;
 }
 
-function publicUser(user: RawUser): User {
+function requireShop(db: DemoDB): RawUser {
+  const user = currentUser(db);
+  if (user.role === "ngo") fail("FORBIDDEN", 403);
+  return user;
+}
+
+function requireNgoUser(db: DemoDB): { user: RawUser; ngo: RawNgo } {
+  const user = currentUser(db);
+  if (user.role !== "ngo" || user.ngo_id === null || user.ngo_id === undefined) fail("FORBIDDEN", 403);
+  const ngo = db.ngos.find((n) => n.id === user.ngo_id);
+  if (!ngo) fail("NGO_NOT_FOUND", 404);
+  return { user, ngo };
+}
+
+function publicShop(db: DemoDB): ShopProfile {
+  return {
+    name: db.settings.business_name || "FreshKeep Store",
+    store_type: STORE_TYPES.includes(db.settings.store_type) ? db.settings.store_type : "grocery",
+    city: db.settings.city ?? null,
+  };
+}
+
+function publicUser(db: DemoDB, user: RawUser): User {
+  const ngo = user.ngo_id !== null && user.ngo_id !== undefined ? db.ngos.find((n) => n.id === user.ngo_id) : null;
   return {
     id: user.id,
     username: user.username,
     full_name: user.full_name,
     role: user.role,
     is_active: user.is_active,
+    ngo_id: user.ngo_id ?? null,
+    ngo_name: ngo?.name ?? null,
   };
 }
 
@@ -553,6 +973,7 @@ function newProduct(product: RawProduct): Product {
     brand: product.brand,
     category: product.category,
     image_url: product.image_url,
+    is_food: product.is_food !== false,
   };
 }
 
@@ -673,12 +1094,303 @@ function serializeWaste(db: DemoDB, log: RawWaste): WasteLog {
   };
 }
 
+/* ------------------------------------------------------- NGOs & donations */
+
+function donationCode(id: number): string {
+  return `D-${String(id).padStart(4, "0")}`;
+}
+
+function ngoOf(db: DemoDB, id: number): RawNgo {
+  const ngo = db.ngos.find((n) => n.id === id);
+  if (!ngo) fail("NGO_NOT_FOUND", 404);
+  return ngo;
+}
+
+function accountForNgo(db: DemoDB, ngoId: number): RawUser | null {
+  return db.users.find((u) => u.ngo_id === ngoId) || null;
+}
+
+function accountSummary(user: RawUser): { user_id: number; username: string; is_active: boolean } {
+  return { user_id: user.id, username: user.username, is_active: user.is_active };
+}
+
+function serializeNgo(db: DemoDB, ngo: RawNgo, distanceKm: number | null = null, includeAccount = false): Ngo {
+  const account = includeAccount ? accountForNgo(db, ngo.id) : null;
+  return {
+    id: ngo.id,
+    name: ngo.name,
+    contact_person: ngo.contact_person,
+    phone: ngo.phone,
+    email: ngo.email,
+    address_line: ngo.address_line,
+    area: ngo.area,
+    city: ngo.city,
+    district: ngo.district,
+    state: ngo.state,
+    pincode: ngo.pincode,
+    latitude: ngo.latitude,
+    longitude: ngo.longitude,
+    accepted_food_types: [...ngo.accepted_food_types],
+    pickup_hours: ngo.pickup_hours,
+    notes: ngo.notes,
+    is_active: ngo.is_active,
+    accepting_donations: ngo.accepting_donations,
+    is_verified: ngo.is_verified,
+    distance_km: distanceKm === null ? null : Math.round(distanceKm * 100) / 100,
+    account: account ? accountSummary(account) : null,
+    created_at: ngo.created_at,
+    updated_at: ngo.updated_at,
+  };
+}
+
+function serializeDonationEvent(event: RawDonationEvent): DonationEvent {
+  return {
+    id: event.id,
+    action: event.action,
+    actor_name: event.actor_name,
+    note: event.note,
+    created_at: event.created_at,
+  };
+}
+
+function serializeDonation(db: DemoDB, donation: RawDonation): Donation {
+  const ngo = ngoOf(db, donation.ngo_id);
+  const events = db.donation_events
+    .filter((e) => e.donation_id === donation.id)
+    .sort((a, b) => a.id - b.id)
+    .map(serializeDonationEvent);
+  return {
+    id: donation.id,
+    code: donationCode(donation.id),
+    source: donation.source,
+    status: donation.status,
+    batch_id: donation.batch_id,
+    batch_code: donation.batch_id !== null ? code(donation.batch_id) : null,
+    food_name: donation.food_name,
+    brand: donation.brand,
+    food_type: donation.food_type,
+    quantity: donation.quantity,
+    unit: donation.unit,
+    best_before_at: donation.best_before_at,
+    pickup_window_start: donation.pickup_window_start,
+    pickup_window_end: donation.pickup_window_end,
+    pickup_address: donation.pickup_address,
+    contact_name: donation.contact_name,
+    contact_phone: donation.contact_phone,
+    notes: donation.notes,
+    safety_confirmed: donation.safety_confirmed,
+    estimated_value: donation.estimated_value,
+    decline_reason: donation.decline_reason,
+    ngo: {
+      id: ngo.id,
+      name: ngo.name,
+      contact_person: ngo.contact_person,
+      phone: ngo.phone,
+      email: ngo.email,
+      address_line: ngo.address_line,
+      area: ngo.area,
+      city: ngo.city,
+      pincode: ngo.pincode,
+      latitude: ngo.latitude,
+      longitude: ngo.longitude,
+      is_active: ngo.is_active,
+      is_verified: ngo.is_verified,
+    },
+    pickup_at: donation.pickup_at,
+    scheduled_at: donation.scheduled_at,
+    scheduled_by_name: userOf(db, donation.scheduled_by)?.full_name || null,
+    completed_at: donation.completed_at,
+    completed_by_name: userOf(db, donation.completed_by)?.full_name || null,
+    declined_at: donation.declined_at,
+    declined_by_name: userOf(db, donation.declined_by)?.full_name || null,
+    cancelled_at: donation.cancelled_at,
+    cancelled_by_name: userOf(db, donation.cancelled_by)?.full_name || null,
+    created_by_name: userOf(db, donation.created_by)?.full_name || null,
+    created_at: donation.created_at,
+    updated_at: donation.updated_at,
+    events,
+  };
+}
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const phi1 = toRad(lat1);
+  const phi2 = toRad(lat2);
+  const dPhi = toRad(lat2 - lat1);
+  const dLambda = toRad(lng2 - lng1);
+  const a = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
+  return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/** Last safe moment of a shop-timezone calendar day, as a UTC ISO string. */
+function endOfDayUtc(date: string): string {
+  return new Date(`${date}T23:59:59+05:30`).toISOString();
+}
+
+function batchDonationBlockReason(db: DemoDB, batch: RawBatch): string | null {
+  const product = productOf(db, batch);
+  if (product.is_food === false) return "NOT_FOOD";
+  if (batch.quantity_remaining <= 0) return "NO_STOCK";
+  const daysToExpiry = diffDays(todayIST(), batch.expiry_date);
+  if (daysToExpiry < 0) return "EXPIRED_BATCH";
+  if (daysToExpiry > db.settings.yellow_days) return "NOT_EXPIRING_SOON";
+  return null;
+}
+
+function ensureNgoAvailable(db: DemoDB, ngoId: number, foodType: string): RawNgo {
+  const ngo = db.ngos.find((n) => n.id === ngoId);
+  if (!ngo) fail("NGO_NOT_FOUND", 404);
+  if (!ngo.is_active) fail("NGO_INACTIVE", 409);
+  if (!ngo.accepting_donations) fail("NGO_NOT_ACCEPTING", 409);
+  if (!ngo.accepted_food_types.includes(foodType as FoodType)) fail("NGO_FOOD_TYPE_NOT_ACCEPTED", 409);
+  return ngo;
+}
+
+function addDonationEvent(
+  db: DemoDB,
+  donation: RawDonation,
+  action: string,
+  actor: RawUser | null,
+  note: string | null,
+  now: string,
+): void {
+  db.donation_events.push({
+    id: nextId(db, "donation_event"),
+    donation_id: donation.id,
+    action,
+    actor_id: actor ? actor.id : null,
+    actor_name: actor ? actor.full_name : null,
+    note,
+    created_at: now,
+  });
+}
+
+function restoreBatchStock(db: DemoDB, donation: RawDonation): void {
+  if (donation.source !== "batch" || donation.batch_id === null) return;
+  const batch = db.batches.find((b) => b.id === donation.batch_id);
+  if (!batch) return;
+  batch.quantity_remaining = Math.min(batch.quantity_received, batch.quantity_remaining + donation.quantity);
+  batch.updated_at = isoNow();
+}
+
+function requireIso(value: string | null | undefined): number {
+  if (!value) fail("VALIDATION_ERROR", 422);
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) fail("VALIDATION_ERROR", 422);
+  return ms;
+}
+
+function validatePickupTime(donation: RawDonation, pickupAt: string | null | undefined, nowMs: number): void {
+  const pickupMs = requireIso(pickupAt);
+  if (pickupMs < nowMs) fail("PICKUP_TIME_IN_PAST", 422);
+  if (pickupMs < Date.parse(donation.pickup_window_start) || pickupMs > Date.parse(donation.pickup_window_end)) {
+    fail("PICKUP_OUTSIDE_WINDOW", 422);
+  }
+  if (pickupMs > Date.parse(donation.best_before_at)) fail("PICKUP_AFTER_BEST_BEFORE", 422);
+}
+
+function ensureUniqueNgoName(db: DemoDB, name: string, city: string, excludeId: number | null = null): void {
+  const clash = db.ngos.some(
+    (n) =>
+      n.id !== excludeId &&
+      n.name.toLowerCase() === name.toLowerCase() &&
+      n.city.toLowerCase() === city.toLowerCase(),
+  );
+  if (clash) fail("NGO_NAME_EXISTS", 409);
+}
+
+function cleanNgoFields(payload: Partial<NgoInput>, partial: boolean): Partial<RawNgo> {
+  const out: Partial<RawNgo> = {};
+  const requiredStrings: { key: "name" | "contact_person" | "address_line" | "city" | "state"; min: number }[] = [
+    { key: "name", min: 2 },
+    { key: "contact_person", min: 2 },
+    { key: "address_line", min: 3 },
+    { key: "city", min: 2 },
+    { key: "state", min: 2 },
+  ];
+  for (const { key, min } of requiredStrings) {
+    const raw = payload[key];
+    if (raw === undefined) {
+      if (!partial) {
+        if (key === "state") out.state = "Karnataka";
+        else fail("VALIDATION_ERROR", 422);
+      }
+      continue;
+    }
+    if (typeof raw !== "string" || raw.trim().length < min) fail("VALIDATION_ERROR", 422);
+    out[key] = raw.trim();
+  }
+  if (payload.phone !== undefined || !partial) {
+    if (typeof payload.phone !== "string") fail("VALIDATION_ERROR", 422);
+    const phone = payload.phone.trim();
+    const digits = phone.replace(/\D/g, "");
+    if (!PHONE_RE.test(phone) || digits.length < 7 || digits.length > 15) fail("VALIDATION_ERROR", 422);
+    out.phone = phone;
+  }
+  for (const key of ["email", "area", "district", "pincode", "pickup_hours", "notes"] as const) {
+    if (payload[key] !== undefined) out[key] = normalizeText(payload[key]);
+  }
+  if (out.email && !EMAIL_RE.test(out.email)) fail("VALIDATION_ERROR", 422);
+  if (out.pincode && !/^\d{6}$/.test(out.pincode)) fail("VALIDATION_ERROR", 422);
+
+  const hasLat = payload.latitude !== undefined;
+  const hasLng = payload.longitude !== undefined;
+  if (hasLat !== hasLng) fail("VALIDATION_ERROR", 422);
+  if (hasLat && hasLng) {
+    const lat = payload.latitude;
+    const lng = payload.longitude;
+    if ((lat === null) !== (lng === null)) fail("VALIDATION_ERROR", 422);
+    if (lat === null || lng === null) {
+      out.latitude = null;
+      out.longitude = null;
+    } else if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      fail("VALIDATION_ERROR", 422);
+    } else if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      fail("VALIDATION_ERROR", 422);
+    } else {
+      out.latitude = Math.round(lat * 1e6) / 1e6;
+      out.longitude = Math.round(lng * 1e6) / 1e6;
+    }
+  }
+
+  if (payload.accepted_food_types !== undefined) {
+    const types = payload.accepted_food_types;
+    if (!Array.isArray(types) || types.length === 0) fail("VALIDATION_ERROR", 422);
+    const unique: FoodType[] = [];
+    for (const type of types) {
+      if (!FOOD_TYPES.includes(type)) fail("VALIDATION_ERROR", 422);
+      if (!unique.includes(type)) unique.push(type);
+    }
+    out.accepted_food_types = unique;
+  } else if (!partial) {
+    fail("VALIDATION_ERROR", 422);
+  }
+  return out;
+}
+
+function ngoTextMatches(ngo: RawNgo, query: string): boolean {
+  const haystack = [
+    ngo.name,
+    ngo.contact_person,
+    ngo.address_line,
+    ngo.area,
+    ngo.city,
+    ngo.district,
+    ngo.state,
+    ngo.pincode,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(query);
+}
+
 /* --------------------------------------------------------------- alerts */
 
 function syncAlerts(db: DemoDB, userIds?: number[]): { created: number; updated: number; removed: number; total: number } {
   const today = todayIST();
   const now = isoNow();
-  const activeUsers = db.users.filter((u) => u.is_active && (!userIds || userIds.includes(u.id)));
+  const activeUsers = db.users.filter((u) => u.is_active && u.role !== "ngo" && (!userIds || userIds.includes(u.id)));
 
   const desired = new Map<string, { batchId: number; type: "expiry" | "return_deadline"; severity: "yellow" | "red"; dueDate: string }>();
   for (const batch of db.batches) {
@@ -783,12 +1495,20 @@ function buildMonthlyReport(db: DemoDB, month: string): MonthlyReport {
       return t >= startMs && t < endMs;
     })
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const donations = db.donations
+    .filter((donation) => {
+      if (donation.status !== "completed" || !donation.completed_at) return false;
+      const t = Date.parse(donation.completed_at);
+      return t >= startMs && t < endMs;
+    })
+    .sort((a, b) => Date.parse(b.completed_at || "") - Date.parse(a.completed_at || ""));
 
   const expectedRefunded = roundMoney(refunded.reduce((sum, r) => sum + r.expected_refund, 0));
   const recovered = roundMoney(refunded.reduce((sum, r) => sum + (r.actual_refund_amount || 0), 0));
   const lost = roundMoney(waste.reduce((sum, w) => sum + w.loss_amount, 0));
   const wasteByType: Record<WasteType, number> = { expired: 0, damaged: 0, surplus: 0 };
   for (const log of waste) wasteByType[log.waste_type] = roundMoney(wasteByType[log.waste_type] + log.loss_amount);
+  const donatedValue = roundMoney(donations.reduce((sum, d) => sum + (d.estimated_value || 0), 0));
 
   return {
     month,
@@ -804,6 +1524,10 @@ function buildMonthlyReport(db: DemoDB, month: string): MonthlyReport {
     waste_by_type: wasteByType,
     refunded_returns: refunded.map((r) => serializeReturn(db, r)),
     waste_logs: waste.map((w) => serializeWaste(db, w)),
+    donated_count: donations.length,
+    donated_units: donations.reduce((sum, d) => sum + d.quantity, 0),
+    donated_value: donatedValue,
+    donations: donations.map((d) => serializeDonation(db, d)),
   };
 }
 
@@ -822,18 +1546,117 @@ export const demoApi = {
     const user = db.users.find((u) => u.username === normalized);
     if (!user || user.password !== password) fail("INVALID_CREDENTIALS", 401);
     if (!user.is_active) fail("ACCOUNT_DISABLED", 403);
-    syncAlerts(db, [user.id]);
+    if (user.role !== "ngo") syncAlerts(db, [user.id]);
     saveDb(db);
     return {
       access_token: issueToken(user.id),
       token_type: "bearer",
-      user: publicUser(user),
+      user: publicUser(db, user),
+      shop: publicShop(db),
     };
   },
 
-  async me(): Promise<{ user: User }> {
+  async register(payload: RegisterInput): Promise<AuthResponse> {
     const db = loadDb();
-    return { user: publicUser(currentUser(db)) };
+    if (!["owner", "staff", "ngo"].includes(payload.role)) fail("VALIDATION_ERROR", 422);
+    const rawUsername = (payload.username || "").trim();
+    if (!/^[a-zA-Z0-9._@-]{3,40}$/.test(rawUsername)) fail("VALIDATION_ERROR", 422);
+    const username = rawUsername.toLowerCase();
+    if (db.users.some((u) => u.username === username)) fail("USERNAME_EXISTS", 409);
+    const fullName = (payload.full_name || "").trim();
+    if (fullName.length < 2) fail("VALIDATION_ERROR", 422);
+    if (!payload.password || payload.password.length < 8) fail("VALIDATION_ERROR", 422);
+
+    const now = isoNow();
+    let ngoId: number | null = null;
+
+    if (payload.role === "owner") {
+      const businessName = (payload.business_name || "").trim();
+      if (businessName.length < 2) fail("VALIDATION_ERROR", 422);
+      if (!payload.store_type || !STORE_TYPES.includes(payload.store_type)) fail("VALIDATION_ERROR", 422);
+      db.settings.business_name = businessName;
+      db.settings.store_type = payload.store_type;
+      if (payload.city && payload.city.trim()) db.settings.city = payload.city.trim();
+    } else if (payload.role === "ngo") {
+      const ngoName = (payload.ngo_name || "").trim();
+      const city = (payload.city || "").trim();
+      if (ngoName.length < 2 || city.length < 2) fail("VALIDATION_ERROR", 422);
+      const input: Partial<NgoInput> = {
+        name: ngoName,
+        contact_person: fullName,
+        phone: payload.phone,
+        email: payload.email,
+        address_line: payload.address_line,
+        area: payload.area,
+        city,
+        district: payload.district,
+        state: payload.state || "Karnataka",
+        pincode: payload.pincode,
+        accepted_food_types:
+          payload.accepted_food_types && payload.accepted_food_types.length > 0
+            ? payload.accepted_food_types
+            : [...FOOD_TYPES],
+        pickup_hours: payload.pickup_hours,
+        notes: payload.notes,
+      };
+      if (payload.latitude !== undefined || payload.longitude !== undefined) {
+        input.latitude = payload.latitude ?? null;
+        input.longitude = payload.longitude ?? null;
+      }
+      const cleaned = cleanNgoFields(input, false);
+      ensureUniqueNgoName(db, cleaned.name as string, cleaned.city as string);
+      const ngo: RawNgo = {
+        id: nextId(db, "ngo"),
+        name: cleaned.name as string,
+        contact_person: cleaned.contact_person as string,
+        phone: cleaned.phone as string,
+        email: (cleaned.email as string | null | undefined) ?? null,
+        address_line: cleaned.address_line as string,
+        area: (cleaned.area as string | null | undefined) ?? null,
+        city: cleaned.city as string,
+        district: (cleaned.district as string | null | undefined) ?? null,
+        state: (cleaned.state as string | undefined) ?? "Karnataka",
+        pincode: (cleaned.pincode as string | null | undefined) ?? null,
+        latitude: (cleaned.latitude as number | null | undefined) ?? null,
+        longitude: (cleaned.longitude as number | null | undefined) ?? null,
+        accepted_food_types: [...(cleaned.accepted_food_types as FoodType[])],
+        pickup_hours: (cleaned.pickup_hours as string | null | undefined) ?? null,
+        notes: (cleaned.notes as string | null | undefined) ?? null,
+        is_active: true,
+        accepting_donations: true,
+        is_verified: false,
+        created_by: null,
+        created_at: now,
+        updated_at: now,
+      };
+      db.ngos.push(ngo);
+      ngoId = ngo.id;
+    }
+
+    const user: RawUser = {
+      id: nextId(db, "user"),
+      username,
+      full_name: fullName,
+      role: payload.role,
+      is_active: true,
+      password: payload.password,
+      created_at: now,
+      ngo_id: ngoId,
+    };
+    db.users.push(user);
+    if (user.role !== "ngo") syncAlerts(db, [user.id]);
+    saveDb(db);
+    return {
+      access_token: issueToken(user.id),
+      token_type: "bearer",
+      user: publicUser(db, user),
+      shop: publicShop(db),
+    };
+  },
+
+  async me(): Promise<MeResponse> {
+    const db = loadDb();
+    return { user: publicUser(db, currentUser(db)), shop: publicShop(db) };
   },
 
   async changePassword(current_password: string, new_password: string): Promise<{ ok: boolean }> {
@@ -849,7 +1672,7 @@ export const demoApi = {
 
   async listSuppliers(includeInactive = false): Promise<Supplier[]> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const visible =
       user.role === "owner" && includeInactive ? db.suppliers : db.suppliers.filter((s) => s.is_active);
     return [...visible].sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ ...s }));
@@ -904,7 +1727,7 @@ export const demoApi = {
     params: { status?: string; supplier_id?: number; q?: string; include_closed?: boolean } = {},
   ): Promise<Batch[]> {
     const db = loadDb();
-    currentUser(db);
+    requireShop(db);
     let rows = db.batches.filter((b) => (params.status === "closed" ? b.quantity_remaining <= 0 : params.include_closed || params.status ? true : b.quantity_remaining > 0));
     if (params.supplier_id) rows = rows.filter((b) => b.supplier_id === params.supplier_id);
     rows = [...rows].sort((a, b) => (a.expiry_date < b.expiry_date ? -1 : a.expiry_date > b.expiry_date ? 1 : a.id - b.id));
@@ -925,7 +1748,7 @@ export const demoApi = {
 
   async getBatch(id: number): Promise<Batch> {
     const db = loadDb();
-    currentUser(db);
+    requireShop(db);
     const batch = db.batches.find((b) => b.id === id);
     if (!batch) fail("BATCH_NOT_FOUND", 404);
     return serializeBatch(db, batch);
@@ -933,7 +1756,7 @@ export const demoApi = {
 
   async createBatch(payload: BatchCreateInput): Promise<Batch> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const supplier = db.suppliers.find((s) => s.id === payload.supplier_id);
     if (!supplier) fail("SUPPLIER_NOT_FOUND", 404);
     if (!supplier.is_active) fail("SUPPLIER_INACTIVE", 409);
@@ -960,6 +1783,7 @@ export const demoApi = {
       product.brand = normalizeText(data.brand);
       product.category = normalizeText(data.category);
       product.image_url = normalizeText(data.image_url);
+      product.is_food = data.is_food !== false;
     } else {
       product = {
         id: nextId(db, "product"),
@@ -968,6 +1792,7 @@ export const demoApi = {
         brand: normalizeText(data.brand),
         category: normalizeText(data.category),
         image_url: normalizeText(data.image_url),
+        is_food: data.is_food !== false,
         created_at: now,
       };
       db.products.push(product);
@@ -997,7 +1822,7 @@ export const demoApi = {
 
   async lookupBarcode(barcode: string): Promise<ProductLookupResult> {
     const db = loadDb();
-    currentUser(db);
+    requireShop(db);
     const cleaned = barcode.trim();
     if (!isValidBarcode(cleaned)) fail("INVALID_BARCODE", 422);
     const local = db.products.find((p) => p.barcode === cleaned);
@@ -1034,6 +1859,7 @@ export const demoApi = {
           category,
           barcode: cleaned,
           image_url: normalizeText(data.product?.image_front_small_url),
+          is_food: true,
         },
       };
     } catch {
@@ -1043,7 +1869,7 @@ export const demoApi = {
 
   async listReturnable(): Promise<ReturnableGroup[]> {
     const db = loadDb();
-    currentUser(db);
+    requireShop(db);
     const today = todayIST();
     const rows = db.batches
       .filter((b) => b.quantity_remaining > 0 && b.return_deadline >= today)
@@ -1067,7 +1893,7 @@ export const demoApi = {
 
   async listReturns(status?: string): Promise<SupplierReturn[]> {
     const db = loadDb();
-    currentUser(db);
+    requireShop(db);
     return db.returns
       .filter((r) => !status || r.status === status)
       .sort((a, b) => b.id - a.id)
@@ -1076,7 +1902,7 @@ export const demoApi = {
 
   async createReturn(payload: ReturnCreateInput): Promise<SupplierReturn> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const supplier = supplierOf(db, payload.supplier_id);
     if (new Set(payload.items.map((i) => i.batch_id)).size !== payload.items.length) fail("VALIDATION_ERROR", 422);
     const today = todayIST();
@@ -1129,7 +1955,7 @@ export const demoApi = {
 
   async updateReturn(id: number, payload: ReturnActionInput): Promise<SupplierReturn> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const ret = db.returns.find((r) => r.id === id);
     if (!ret) fail("RETURN_NOT_FOUND", 404);
     const now = isoNow();
@@ -1175,7 +2001,7 @@ export const demoApi = {
 
   async listWaste(month?: string): Promise<WasteLog[]> {
     const db = loadDb();
-    currentUser(db);
+    requireShop(db);
     let logs = [...db.waste_logs];
     if (month) {
       monthRange(month);
@@ -1189,7 +2015,7 @@ export const demoApi = {
 
   async createWaste(payload: WasteInput): Promise<WasteLog> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const batch = db.batches.find((b) => b.id === payload.batch_id);
     if (!batch) fail("BATCH_NOT_FOUND", 404);
     if (payload.quantity > batch.quantity_remaining) fail("INSUFFICIENT_QUANTITY", 409);
@@ -1214,7 +2040,7 @@ export const demoApi = {
 
   async listAlerts(unreadOnly = false): Promise<AlertsResponse> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const today = todayIST();
     const own = db.alerts.filter((a) => a.user_id === user.id);
     const unread = own.filter((a) => a.read_at === null).length;
@@ -1236,7 +2062,7 @@ export const demoApi = {
 
   async markAlertRead(id: number): Promise<{ ok: boolean; unread_count: number }> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const alert = db.alerts.find((a) => a.id === id && a.user_id === user.id);
     if (!alert) fail("ALERT_NOT_FOUND", 404);
     if (alert.read_at === null) {
@@ -1248,7 +2074,7 @@ export const demoApi = {
 
   async markAllAlertsRead(): Promise<{ ok: boolean; unread_count: number }> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const now = isoNow();
     for (const alert of db.alerts) {
       if (alert.user_id === user.id && alert.read_at === null) alert.read_at = now;
@@ -1273,7 +2099,7 @@ export const demoApi = {
 
   async getDashboard(): Promise<DashboardSummary> {
     const db = loadDb();
-    const user = currentUser(db);
+    const user = requireShop(db);
     const today = todayIST();
     const active = db.batches.filter((b) => b.quantity_remaining > 0);
     const counts = { red: 0, yellow: 0, green: 0 };
@@ -1309,6 +2135,9 @@ export const demoApi = {
       summary.month_recovered = report.recovered;
       summary.month_lost = report.lost;
       summary.month_net = report.net;
+      summary.month_donated_count = report.donated_count;
+      summary.month_donated_units = report.donated_units;
+      summary.month_donated_value = report.donated_value;
     }
     void today;
     return summary;
@@ -1316,28 +2145,54 @@ export const demoApi = {
 
   async getSettings(): Promise<AppSettings> {
     const db = loadDb();
-    currentUser(db);
-    return { red_days: db.settings.red_days, yellow_days: db.settings.yellow_days, updated_at: db.settings.updated_at };
+    requireShop(db);
+    return {
+      red_days: db.settings.red_days,
+      yellow_days: db.settings.yellow_days,
+      business_name: db.settings.business_name,
+      store_type: db.settings.store_type,
+      city: db.settings.city,
+      updated_at: db.settings.updated_at,
+    };
   },
 
-  async updateSettings(payload: { red_days: number; yellow_days: number }): Promise<AppSettings> {
+  async updateSettings(payload: SettingsUpdateInput): Promise<AppSettings> {
     const db = loadDb();
     requireOwner(db);
     if (payload.red_days < 0 || payload.red_days > 59 || payload.yellow_days > 60 || payload.yellow_days <= payload.red_days) {
       fail("VALIDATION_ERROR", 422);
+    }
+    if (payload.business_name !== undefined) {
+      const name = payload.business_name.trim();
+      if (name.length < 2) fail("VALIDATION_ERROR", 422);
+      db.settings.business_name = name;
+    }
+    if (payload.store_type !== undefined) {
+      if (!STORE_TYPES.includes(payload.store_type)) fail("VALIDATION_ERROR", 422);
+      db.settings.store_type = payload.store_type;
+    }
+    if (payload.city !== undefined) {
+      db.settings.city = normalizeText(payload.city);
     }
     db.settings.red_days = payload.red_days;
     db.settings.yellow_days = payload.yellow_days;
     db.settings.updated_at = isoNow();
     syncAlerts(db);
     saveDb(db);
-    return { red_days: db.settings.red_days, yellow_days: db.settings.yellow_days, updated_at: db.settings.updated_at };
+    return {
+      red_days: db.settings.red_days,
+      yellow_days: db.settings.yellow_days,
+      business_name: db.settings.business_name,
+      store_type: db.settings.store_type,
+      city: db.settings.city,
+      updated_at: db.settings.updated_at,
+    };
   },
 
   async listUsers(): Promise<User[]> {
     const db = loadDb();
     requireOwner(db);
-    return [...db.users].sort((a, b) => a.id - b.id).map(publicUser);
+    return [...db.users].sort((a, b) => a.id - b.id).map((u) => publicUser(db, u));
   },
 
   async createUser(payload: UserCreateInput): Promise<User> {
@@ -1356,11 +2211,12 @@ export const demoApi = {
       is_active: true,
       password: payload.password,
       created_at: isoNow(),
+      ngo_id: null,
     };
     db.users.push(user);
     syncAlerts(db, [user.id]);
     saveDb(db);
-    return publicUser(user);
+    return publicUser(db, user);
   },
 
   async updateUser(id: number, payload: UserUpdateInput): Promise<User> {
@@ -1368,6 +2224,19 @@ export const demoApi = {
     requireOwner(db);
     const user = db.users.find((u) => u.id === id);
     if (!user) fail("USER_NOT_FOUND", 404);
+    if (user.role === "ngo") {
+      // NGO accounts are linked to an NGO record: only active status and password can change here.
+      if (payload.role !== undefined || (payload.full_name !== undefined && payload.full_name.trim() !== user.full_name)) {
+        fail("NGO_ACCOUNT_MANAGED", 409);
+      }
+      if (payload.is_active !== undefined) user.is_active = payload.is_active;
+      if (payload.new_password) {
+        if (payload.new_password.length < 8) fail("VALIDATION_ERROR", 422);
+        user.password = payload.new_password;
+      }
+      saveDb(db);
+      return publicUser(db, user);
+    }
     const newRole = payload.role ?? user.role;
     const newActive = payload.is_active ?? user.is_active;
     if (user.role === "owner" && user.is_active && (newRole !== "owner" || !newActive)) {
@@ -1383,7 +2252,557 @@ export const demoApi = {
     }
     syncAlerts(db, [user.id]);
     saveDb(db);
-    return publicUser(user);
+    return publicUser(db, user);
+  },
+
+  async listNgos(params: NgoListParams = {}): Promise<Ngo[]> {
+    const db = loadDb();
+    const user = requireShop(db);
+    const hasLat = params.lat !== undefined && params.lat !== null;
+    const hasLng = params.lng !== undefined && params.lng !== null;
+    if (hasLat !== hasLng) fail("INVALID_COORDINATES", 422);
+    const foodType = params.food_type || null;
+    if (foodType !== null && !FOOD_TYPES.includes(foodType as FoodType)) fail("INVALID_FOOD_TYPE", 422);
+    if (hasLat && (Number(params.lat) < -90 || Number(params.lat) > 90)) fail("VALIDATION_ERROR", 422);
+    if (hasLng && (Number(params.lng) < -180 || Number(params.lng) > 180)) fail("VALIDATION_ERROR", 422);
+    const radius = params.radius_km ?? 25;
+    if (!Number.isFinite(radius) || radius < 1 || radius > 200) fail("VALIDATION_ERROR", 422);
+
+    const ownerView = Boolean(params.include_inactive && user.role === "owner");
+    let rows = db.ngos.filter((n) => ownerView || n.is_active);
+    if (params.accepting_only) rows = rows.filter((n) => n.accepting_donations);
+    const query = (params.q || "").trim().toLowerCase();
+    if (query) rows = rows.filter((n) => ngoTextMatches(n, query));
+    if (foodType) rows = rows.filter((n) => n.accepted_food_types.includes(foodType as FoodType));
+
+    let result: { ngo: RawNgo; distance: number | null }[];
+    if (hasLat && hasLng) {
+      const lat = Number(params.lat);
+      const lng = Number(params.lng);
+      result = [];
+      for (const ngo of rows) {
+        if (ngo.latitude === null || ngo.longitude === null) continue;
+        const distance = haversineKm(lat, lng, ngo.latitude, ngo.longitude);
+        if (distance <= radius) result.push({ ngo, distance });
+      }
+      result.sort((a, b) => {
+        const da = a.distance as number;
+        const db = b.distance as number;
+        if (da !== db) return da - db;
+        return a.ngo.name.toLowerCase().localeCompare(b.ngo.name.toLowerCase());
+      });
+    } else {
+      result = rows
+        .map((ngo) => ({ ngo, distance: null }))
+        .sort((a, b) => {
+          const city = a.ngo.city.toLowerCase().localeCompare(b.ngo.city.toLowerCase());
+          return city !== 0 ? city : a.ngo.name.toLowerCase().localeCompare(b.ngo.name.toLowerCase());
+        });
+    }
+    return result.map(({ ngo, distance }) => serializeNgo(db, ngo, distance, ownerView));
+  },
+
+  async geocodeNgo(q: string): Promise<NgoGeocodeResult> {
+    const db = loadDb();
+    requireOwner(db);
+    if (q.trim().length < 3) fail("VALIDATION_ERROR", 422);
+    const empty: NgoGeocodeResult = { found: false, latitude: null, longitude: null, display_name: null };
+    try {
+      const url = new URL("https://nominatim.openstreetmap.org/search");
+      url.searchParams.set("q", q.trim());
+      url.searchParams.set("format", "jsonv2");
+      url.searchParams.set("limit", "1");
+      url.searchParams.set("countrycodes", "in");
+      const response = await fetch(url.toString(), {
+        headers: { Accept: "application/json", "Accept-Language": "en" },
+      });
+      if (!response.ok) return empty;
+      const results = (await response.json()) as Array<{ lat: string; lon: string; display_name?: string }>;
+      if (!Array.isArray(results) || results.length === 0) return empty;
+      const first = results[0];
+      return {
+        found: true,
+        latitude: Number(first.lat),
+        longitude: Number(first.lon),
+        display_name: first.display_name || null,
+      };
+    } catch {
+      return empty;
+    }
+  },
+
+  async getNgo(id: number): Promise<Ngo> {
+    const db = loadDb();
+    const user = requireShop(db);
+    const ngo = ngoOf(db, id);
+    const account = user.role === "owner" ? accountForNgo(db, ngo.id) : null;
+    const serialized = serializeNgo(db, ngo, null, false);
+    if (account) serialized.account = accountSummary(account);
+    return serialized;
+  },
+
+  async createNgo(payload: NgoInput): Promise<Ngo> {
+    const db = loadDb();
+    const user = requireOwner(db);
+    const cleaned = cleanNgoFields(payload, false);
+    const name = cleaned.name as string;
+    const city = cleaned.city as string;
+    ensureUniqueNgoName(db, name, city);
+    const now = isoNow();
+    const ngo: RawNgo = {
+      id: nextId(db, "ngo"),
+      name,
+      contact_person: cleaned.contact_person as string,
+      phone: cleaned.phone as string,
+      email: (cleaned.email as string | null | undefined) ?? null,
+      address_line: cleaned.address_line as string,
+      area: (cleaned.area as string | null | undefined) ?? null,
+      city,
+      district: (cleaned.district as string | null | undefined) ?? null,
+      state: (cleaned.state as string | undefined) ?? "Karnataka",
+      pincode: (cleaned.pincode as string | null | undefined) ?? null,
+      latitude: (cleaned.latitude as number | null | undefined) ?? null,
+      longitude: (cleaned.longitude as number | null | undefined) ?? null,
+      accepted_food_types: [...(cleaned.accepted_food_types as FoodType[])],
+      pickup_hours: (cleaned.pickup_hours as string | null | undefined) ?? null,
+      notes: (cleaned.notes as string | null | undefined) ?? null,
+      is_active: true,
+      accepting_donations: true,
+      is_verified: false,
+      created_by: user.id,
+      created_at: now,
+      updated_at: now,
+    };
+    db.ngos.push(ngo);
+    saveDb(db);
+    return serializeNgo(db, ngo, null, false);
+  },
+
+  async updateNgo(id: number, payload: Partial<NgoInput>): Promise<Ngo> {
+    const db = loadDb();
+    requireOwner(db);
+    const ngo = ngoOf(db, id);
+    const cleaned = cleanNgoFields(payload, true);
+    if (payload.name !== undefined || payload.city !== undefined) {
+      const newName = (cleaned.name as string | undefined) ?? ngo.name;
+      const newCity = (cleaned.city as string | undefined) ?? ngo.city;
+      ensureUniqueNgoName(db, newName, newCity, ngo.id);
+    }
+    if (cleaned.name !== undefined) ngo.name = cleaned.name as string;
+    if (cleaned.contact_person !== undefined) ngo.contact_person = cleaned.contact_person as string;
+    if (cleaned.phone !== undefined) ngo.phone = cleaned.phone as string;
+    if (cleaned.address_line !== undefined) ngo.address_line = cleaned.address_line as string;
+    if (cleaned.city !== undefined) ngo.city = cleaned.city as string;
+    if (cleaned.state !== undefined) ngo.state = cleaned.state as string;
+    for (const key of ["email", "area", "district", "pincode", "pickup_hours", "notes"] as const) {
+      if (cleaned[key] !== undefined) ngo[key] = cleaned[key] as string | null;
+    }
+    if (cleaned.accepted_food_types !== undefined) {
+      ngo.accepted_food_types = [...(cleaned.accepted_food_types as FoodType[])];
+    }
+    if (cleaned.latitude !== undefined) ngo.latitude = cleaned.latitude as number | null;
+    if (cleaned.longitude !== undefined) ngo.longitude = cleaned.longitude as number | null;
+    if (payload.is_active !== undefined) ngo.is_active = payload.is_active;
+    if (payload.is_verified !== undefined) ngo.is_verified = payload.is_verified;
+    if (payload.accepting_donations !== undefined) ngo.accepting_donations = payload.accepting_donations;
+    ngo.updated_at = isoNow();
+    saveDb(db);
+    return serializeNgo(db, ngo, null, true);
+  },
+
+  async deleteNgo(id: number): Promise<{ ok: boolean }> {
+    const db = loadDb();
+    requireOwner(db);
+    const ngo = ngoOf(db, id);
+    if (db.donations.some((d) => d.ngo_id === ngo.id)) fail("NGO_HAS_DONATIONS", 409);
+    db.users = db.users.filter((u) => u.ngo_id !== ngo.id);
+    db.ngos = db.ngos.filter((n) => n.id !== ngo.id);
+    saveDb(db);
+    return { ok: true };
+  },
+
+  async createNgoAccount(id: number, payload: NgoAccountInput): Promise<Ngo> {
+    const db = loadDb();
+    requireOwner(db);
+    const ngo = ngoOf(db, id);
+    if (!ngo.is_active) fail("NGO_INACTIVE", 409);
+    if (accountForNgo(db, ngo.id)) fail("NGO_ACCOUNT_EXISTS", 409);
+    const rawUsername = payload.username.trim();
+    if (!/^[a-zA-Z0-9._@-]{3,40}$/.test(rawUsername)) fail("VALIDATION_ERROR", 422);
+    const username = rawUsername.toLowerCase();
+    if (db.users.some((u) => u.username === username)) fail("USERNAME_EXISTS", 409);
+    if (!payload.password || payload.password.length < 8) fail("VALIDATION_ERROR", 422);
+    let fullName = ngo.contact_person;
+    if (payload.full_name !== undefined && payload.full_name !== null) {
+      const cleaned = payload.full_name.trim();
+      if (cleaned.length > 0) {
+        if (cleaned.length < 2) fail("VALIDATION_ERROR", 422);
+        fullName = cleaned;
+      }
+    }
+    const now = isoNow();
+    const account: RawUser = {
+      id: nextId(db, "user"),
+      username,
+      full_name: fullName,
+      role: "ngo",
+      is_active: true,
+      password: payload.password,
+      created_at: now,
+      ngo_id: ngo.id,
+    };
+    db.users.push(account);
+    saveDb(db);
+    return serializeNgo(db, ngo, null, true);
+  },
+
+  async listEligibleBatches(): Promise<Batch[]> {
+    const db = loadDb();
+    requireShop(db);
+    return db.batches
+      .filter((b) => b.quantity_remaining > 0 && batchDonationBlockReason(db, b) === null)
+      .sort((a, b) => (a.expiry_date < b.expiry_date ? -1 : a.expiry_date > b.expiry_date ? 1 : a.id - b.id))
+      .map((b) => serializeBatch(db, b));
+  },
+
+  async listDonations(status?: string): Promise<Donation[]> {
+    const db = loadDb();
+    requireShop(db);
+    if (status !== undefined && status !== null && !DONATION_STATUSES.includes(status as DonationStatus)) {
+      fail("INVALID_STATUS", 422);
+    }
+    return db.donations
+      .filter((d) => !status || d.status === status)
+      .sort((a, b) => {
+        const t = Date.parse(b.created_at) - Date.parse(a.created_at);
+        return t !== 0 ? t : b.id - a.id;
+      })
+      .slice(0, 500)
+      .map((d) => serializeDonation(db, d));
+  },
+
+  async getDonation(id: number): Promise<Donation> {
+    const db = loadDb();
+    requireShop(db);
+    const donation = db.donations.find((d) => d.id === id);
+    if (!donation) fail("DONATION_NOT_FOUND", 404);
+    return serializeDonation(db, donation);
+  },
+
+  async createDonation(payload: DonationCreateInput): Promise<Donation> {
+    const db = loadDb();
+    const user = requireShop(db);
+    if (!payload.safety_confirmed) fail("SAFETY_CONFIRMATION_REQUIRED", 422);
+
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const startMs = requireIso(payload.pickup_window_start);
+    const endMs = requireIso(payload.pickup_window_end);
+    if (endMs <= startMs) fail("INVALID_PICKUP_WINDOW", 422);
+    if (endMs <= nowMs) fail("PICKUP_WINDOW_PASSED", 422);
+    if (typeof payload.pickup_address !== "string" || payload.pickup_address.trim().length < 3) {
+      fail("VALIDATION_ERROR", 422);
+    }
+    if (typeof payload.contact_phone !== "string" || !PHONE_RE.test(payload.contact_phone.trim())) {
+      fail("VALIDATION_ERROR", 422);
+    }
+    if (!Number.isInteger(payload.quantity) || payload.quantity < 1 || payload.quantity > 1_000_000) {
+      fail("VALIDATION_ERROR", 422);
+    }
+    if (!Number.isInteger(payload.ngo_id) || payload.ngo_id < 1) fail("VALIDATION_ERROR", 422);
+    if (payload.contact_name !== undefined && payload.contact_name !== null && payload.contact_name.length > 120) {
+      fail("VALIDATION_ERROR", 422);
+    }
+    const contactName = normalizeText(payload.contact_name) || user.full_name;
+    const notes = normalizeText(payload.notes);
+
+    let source: DonationSource;
+    let batchId: number | null = null;
+    let ngo: RawNgo;
+    let foodName: string;
+    let brand: string | null = null;
+    let foodType: FoodType;
+    let unit: DonationUnit;
+    let bestBeforeAt: string;
+    let estimatedValue: number | null = null;
+    let quantity = payload.quantity;
+
+    if (payload.source === "batch") {
+      if (payload.batch_id === null || payload.batch_id === undefined) fail("BATCH_REQUIRED", 422);
+      const batch = db.batches.find((b) => b.id === payload.batch_id);
+      if (!batch) fail("BATCH_NOT_FOUND", 404);
+      const reason = batchDonationBlockReason(db, batch);
+      if (reason) fail(reason, 409);
+      if (quantity > batch.quantity_remaining) fail("INSUFFICIENT_QUANTITY", 409);
+      foodType = (payload.food_type || "packaged") as FoodType;
+      if (!FOOD_TYPES.includes(foodType)) fail("INVALID_FOOD_TYPE", 422);
+      unit = "units";
+      const product = productOf(db, batch);
+      foodName = product.name;
+      brand = product.brand;
+      bestBeforeAt = endOfDayUtc(batch.expiry_date);
+      if (endMs > Date.parse(bestBeforeAt)) fail("PICKUP_AFTER_BEST_BEFORE", 422);
+      estimatedValue = roundMoney(quantity * batch.cost_price);
+      ngo = ensureNgoAvailable(db, payload.ngo_id, foodType);
+      batch.quantity_remaining -= quantity;
+      batch.updated_at = isoNow();
+      batchId = batch.id;
+      source = "batch";
+    } else if (payload.source === "prepared") {
+      if (payload.batch_id !== undefined && payload.batch_id !== null) fail("BATCH_NOT_ALLOWED", 422);
+      const cleanFoodName = normalizeText(payload.food_name);
+      if (!cleanFoodName) fail("FOOD_NAME_REQUIRED", 422);
+      if (!payload.food_type) fail("FOOD_TYPE_REQUIRED", 422);
+      if (!FOOD_TYPES.includes(payload.food_type)) fail("INVALID_FOOD_TYPE", 422);
+      if (!payload.unit) fail("UNIT_REQUIRED", 422);
+      if (!DONATION_UNITS.includes(payload.unit)) fail("VALIDATION_ERROR", 422);
+      if (!payload.best_before_at) fail("BEST_BEFORE_REQUIRED", 422);
+      const bestBeforeMs = requireIso(payload.best_before_at);
+      if (bestBeforeMs <= nowMs) fail("BEST_BEFORE_PASSED", 422);
+      if (endMs > bestBeforeMs) fail("PICKUP_AFTER_BEST_BEFORE", 422);
+      foodName = cleanFoodName;
+      brand = normalizeText(payload.brand);
+      foodType = payload.food_type;
+      unit = payload.unit;
+      bestBeforeAt = new Date(bestBeforeMs).toISOString();
+      ngo = ensureNgoAvailable(db, payload.ngo_id, foodType);
+      source = "prepared";
+    } else {
+      fail("VALIDATION_ERROR", 422);
+    }
+
+    const donation: RawDonation = {
+      id: nextId(db, "donation"),
+      source,
+      status: "requested",
+      batch_id: batchId,
+      ngo_id: ngo.id,
+      food_name: foodName,
+      brand,
+      food_type: foodType,
+      quantity,
+      unit,
+      best_before_at: bestBeforeAt,
+      pickup_window_start: new Date(startMs).toISOString(),
+      pickup_window_end: new Date(endMs).toISOString(),
+      pickup_address: payload.pickup_address.trim(),
+      contact_name: contactName,
+      contact_phone: payload.contact_phone.trim(),
+      notes,
+      safety_confirmed: true,
+      estimated_value: estimatedValue,
+      decline_reason: null,
+      pickup_at: null,
+      scheduled_at: null,
+      scheduled_by: null,
+      completed_at: null,
+      completed_by: null,
+      declined_at: null,
+      declined_by: null,
+      cancelled_at: null,
+      cancelled_by: null,
+      created_by: user.id,
+      created_at: now,
+      updated_at: now,
+    };
+    db.donations.push(donation);
+    addDonationEvent(db, donation, "created", user, `Donation request sent to ${ngo.name}.`, now);
+    if (source === "batch") syncAlerts(db);
+    saveDb(db);
+    return serializeDonation(db, donation);
+  },
+
+  async updateDonation(id: number, payload: DonationActionInput): Promise<Donation> {
+    const db = loadDb();
+    const user = requireShop(db);
+    const donation = db.donations.find((d) => d.id === id);
+    if (!donation) fail("DONATION_NOT_FOUND", 404);
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    let stockChanged = false;
+    const note = normalizeText(payload.note);
+
+    if (payload.action === "schedule") {
+      if (donation.status !== "requested") fail("INVALID_DONATION_STATE", 409);
+      if (!payload.pickup_at) fail("PICKUP_TIME_REQUIRED", 422);
+      validatePickupTime(donation, payload.pickup_at, nowMs);
+      donation.status = "scheduled";
+      donation.pickup_at = new Date(Date.parse(payload.pickup_at)).toISOString();
+      donation.scheduled_at = now;
+      donation.scheduled_by = user.id;
+      donation.updated_at = now;
+      addDonationEvent(db, donation, "scheduled", user, note || "Pickup scheduled with the NGO.", now);
+    } else if (payload.action === "complete") {
+      if (donation.status !== "requested" && donation.status !== "scheduled") fail("INVALID_DONATION_STATE", 409);
+      if (nowMs > Date.parse(donation.best_before_at)) fail("DONATION_PAST_SAFE_TIME", 409);
+      donation.status = "completed";
+      donation.completed_at = now;
+      donation.completed_by = user.id;
+      donation.updated_at = now;
+      addDonationEvent(db, donation, "completed", user, note || "Food handed over to the NGO.", now);
+    } else if (payload.action === "cancel") {
+      if (donation.status !== "requested" && donation.status !== "scheduled") fail("INVALID_DONATION_STATE", 409);
+      donation.status = "cancelled";
+      donation.cancelled_at = now;
+      donation.cancelled_by = user.id;
+      donation.updated_at = now;
+      addDonationEvent(db, donation, "cancelled", user, note || "Donation cancelled by the shop.", now);
+      restoreBatchStock(db, donation);
+      stockChanged = true;
+    } else if (payload.action === "reassign") {
+      if (
+        donation.status !== "requested" &&
+        donation.status !== "scheduled" &&
+        donation.status !== "declined"
+      ) {
+        fail("INVALID_DONATION_STATE", 409);
+      }
+      if (payload.ngo_id === null || payload.ngo_id === undefined) fail("NGO_REQUIRED", 422);
+      if (payload.ngo_id === donation.ngo_id) fail("SAME_NGO", 422);
+      const ngo = ensureNgoAvailable(db, payload.ngo_id, donation.food_type);
+      if (donation.status === "declined" && donation.source === "batch") {
+        const batch = db.batches.find((b) => b.id === donation.batch_id);
+        if (!batch) fail("BATCH_NOT_FOUND", 404);
+        const reason = batchDonationBlockReason(db, batch);
+        if (reason) fail(reason, 409);
+        if (batch.quantity_remaining < donation.quantity) fail("INSUFFICIENT_QUANTITY", 409);
+        batch.quantity_remaining -= donation.quantity;
+        batch.updated_at = isoNow();
+        stockChanged = true;
+      }
+      donation.ngo_id = ngo.id;
+      donation.status = "requested";
+      donation.decline_reason = null;
+      donation.pickup_at = null;
+      donation.scheduled_at = null;
+      donation.scheduled_by = null;
+      donation.declined_at = null;
+      donation.declined_by = null;
+      donation.updated_at = now;
+      addDonationEvent(db, donation, "reassigned", user, note || `Reassigned to ${ngo.name}.`, now);
+    } else {
+      fail("VALIDATION_ERROR", 422);
+    }
+
+    if (stockChanged) syncAlerts(db);
+    saveDb(db);
+    return serializeDonation(db, donation);
+  },
+
+  async getNgoMe(): Promise<Ngo> {
+    const db = loadDb();
+    const { ngo } = requireNgoUser(db);
+    return serializeNgo(db, ngo, null, false);
+  },
+
+  async updateNgoMe(payload: NgoProfileInput): Promise<Ngo> {
+    const db = loadDb();
+    const { ngo } = requireNgoUser(db);
+    const input: Partial<NgoInput> = {};
+    for (const key of [
+      "contact_person",
+      "phone",
+      "email",
+      "address_line",
+      "area",
+      "city",
+      "district",
+      "state",
+      "pincode",
+      "latitude",
+      "longitude",
+      "accepted_food_types",
+      "pickup_hours",
+      "notes",
+    ] as const) {
+      if (payload[key] !== undefined) {
+        (input as Record<string, unknown>)[key] = payload[key];
+      }
+    }
+    const cleaned = cleanNgoFields(input, true);
+    if (cleaned.contact_person !== undefined) ngo.contact_person = cleaned.contact_person as string;
+    if (cleaned.phone !== undefined) ngo.phone = cleaned.phone as string;
+    if (cleaned.address_line !== undefined) ngo.address_line = cleaned.address_line as string;
+    if (cleaned.city !== undefined) ngo.city = cleaned.city as string;
+    if (cleaned.state !== undefined) ngo.state = cleaned.state as string;
+    for (const key of ["email", "area", "district", "pincode", "pickup_hours", "notes"] as const) {
+      if (cleaned[key] !== undefined) ngo[key] = cleaned[key] as string | null;
+    }
+    if (cleaned.accepted_food_types !== undefined) {
+      ngo.accepted_food_types = [...(cleaned.accepted_food_types as FoodType[])];
+    }
+    if (cleaned.latitude !== undefined) {
+      ngo.latitude = cleaned.latitude as number | null;
+      ngo.longitude = cleaned.longitude as number | null;
+    }
+    if (payload.accepting_donations !== undefined) ngo.accepting_donations = payload.accepting_donations;
+    ngo.updated_at = isoNow();
+    saveDb(db);
+    return serializeNgo(db, ngo, null, false);
+  },
+
+  async listNgoDonations(status?: string): Promise<Donation[]> {
+    const db = loadDb();
+    const { ngo } = requireNgoUser(db);
+    if (status !== undefined && status !== null && !DONATION_STATUSES.includes(status as DonationStatus)) {
+      fail("INVALID_STATUS", 422);
+    }
+    return db.donations
+      .filter((d) => d.ngo_id === ngo.id && (!status || d.status === status))
+      .sort((a, b) => {
+        const t = Date.parse(b.created_at) - Date.parse(a.created_at);
+        return t !== 0 ? t : b.id - a.id;
+      })
+      .slice(0, 500)
+      .map((d) => serializeDonation(db, d));
+  },
+
+  async updateNgoDonation(id: number, payload: NgoDonationActionInput): Promise<Donation> {
+    const db = loadDb();
+    const { user, ngo } = requireNgoUser(db);
+    const donation = db.donations.find((d) => d.id === id && d.ngo_id === ngo.id);
+    if (!donation) fail("DONATION_NOT_FOUND", 404);
+    if (!ngo.is_active) fail("NGO_INACTIVE", 409);
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    let stockChanged = false;
+    const note = normalizeText(payload.note);
+
+    if (payload.action === "accept") {
+      if (donation.status !== "requested") fail("INVALID_DONATION_STATE", 409);
+      if (!payload.pickup_at) fail("PICKUP_TIME_REQUIRED", 422);
+      validatePickupTime(donation, payload.pickup_at, nowMs);
+      donation.status = "scheduled";
+      donation.pickup_at = new Date(Date.parse(payload.pickup_at)).toISOString();
+      donation.scheduled_at = now;
+      donation.scheduled_by = user.id;
+      donation.updated_at = now;
+      addDonationEvent(db, donation, "scheduled", user, note || "Pickup accepted by the NGO.", now);
+    } else if (payload.action === "decline") {
+      if (donation.status !== "requested") fail("INVALID_DONATION_STATE", 409);
+      donation.status = "declined";
+      donation.decline_reason = note || "Declined by the NGO.";
+      donation.declined_at = now;
+      donation.declined_by = user.id;
+      donation.updated_at = now;
+      addDonationEvent(db, donation, "declined", user, donation.decline_reason, now);
+      restoreBatchStock(db, donation);
+      stockChanged = true;
+    } else if (payload.action === "complete") {
+      if (donation.status !== "requested" && donation.status !== "scheduled") fail("INVALID_DONATION_STATE", 409);
+      if (nowMs > Date.parse(donation.best_before_at)) fail("DONATION_PAST_SAFE_TIME", 409);
+      donation.status = "completed";
+      donation.completed_at = now;
+      donation.completed_by = user.id;
+      donation.updated_at = now;
+      addDonationEvent(db, donation, "completed", user, note || "Food collected by the NGO.", now);
+    } else {
+      fail("VALIDATION_ERROR", 422);
+    }
+
+    if (stockChanged) syncAlerts(db);
+    saveDb(db);
+    return serializeDonation(db, donation);
   },
 
   // called by settings reset

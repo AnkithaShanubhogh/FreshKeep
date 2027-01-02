@@ -5,7 +5,20 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from .domain import compute_batch_state
-from .models import Alert, Batch, Product, ReturnItem, Setting, Supplier, SupplierReturn, User, WasteLog
+from .models import (
+    Alert,
+    Batch,
+    Donation,
+    DonationEvent,
+    Ngo,
+    Product,
+    ReturnItem,
+    Setting,
+    Supplier,
+    SupplierReturn,
+    User,
+    WasteLog,
+)
 
 
 def iso(value: datetime | None) -> str | None:
@@ -19,6 +32,8 @@ def serialize_user(user: User) -> dict:
         "full_name": user.full_name,
         "role": user.role,
         "is_active": user.is_active,
+        "ngo_id": user.ngo_id,
+        "ngo_name": user.ngo.name if user.ngo_id is not None and user.ngo is not None else None,
     }
 
 
@@ -45,6 +60,7 @@ def serialize_product(product: Product) -> dict:
         "category": product.category,
         "barcode": product.barcode,
         "image_url": product.image_url,
+        "is_food": product.is_food,
     }
 
 
@@ -160,9 +176,119 @@ def serialize_waste(log: WasteLog) -> dict:
     }
 
 
+def serialize_shop(row: Setting) -> dict:
+    """Public shop/workspace profile used by registration, login and dashboards."""
+    return {
+        "name": row.business_name or "FreshKeep Store",
+        "store_type": row.store_type or "grocery",
+        "city": row.city,
+    }
+
+
 def serialize_settings(row: Setting) -> dict:
     return {
         "red_days": row.red_days,
         "yellow_days": row.yellow_days,
+        "business_name": row.business_name or "FreshKeep Store",
+        "store_type": row.store_type or "grocery",
+        "city": row.city,
         "updated_at": iso(row.updated_at),
+    }
+
+
+def serialize_ngo(
+    ngo: Ngo,
+    *,
+    distance_km: float | None = None,
+    account: dict | None = None,
+) -> dict:
+    return {
+        "id": ngo.id,
+        "name": ngo.name,
+        "contact_person": ngo.contact_person,
+        "phone": ngo.phone,
+        "email": ngo.email,
+        "address_line": ngo.address_line,
+        "area": ngo.area,
+        "city": ngo.city,
+        "district": ngo.district,
+        "state": ngo.state,
+        "pincode": ngo.pincode,
+        "latitude": float(ngo.latitude) if ngo.latitude is not None else None,
+        "longitude": float(ngo.longitude) if ngo.longitude is not None else None,
+        "accepted_food_types": ngo.food_types_list,
+        "pickup_hours": ngo.pickup_hours,
+        "notes": ngo.notes,
+        "is_active": ngo.is_active,
+        "accepting_donations": ngo.accepting_donations,
+        "is_verified": ngo.is_verified,
+        "distance_km": round(distance_km, 2) if distance_km is not None else None,
+        "account": account,
+        "created_at": iso(ngo.created_at),
+        "updated_at": iso(ngo.updated_at),
+    }
+
+
+def serialize_donation_event(event: DonationEvent) -> dict:
+    return {
+        "id": event.id,
+        "action": event.action,
+        "actor_name": event.actor_name,
+        "note": event.note,
+        "created_at": iso(event.created_at),
+    }
+
+
+def serialize_donation(donation: Donation) -> dict:
+    ngo = donation.ngo
+    return {
+        "id": donation.id,
+        "code": f"D-{donation.id:04d}",
+        "source": donation.source,
+        "status": donation.status,
+        "batch_id": donation.batch_id,
+        "batch_code": f"B-{donation.batch_id:04d}" if donation.batch_id is not None else None,
+        "food_name": donation.food_name,
+        "brand": donation.brand,
+        "food_type": donation.food_type,
+        "quantity": donation.quantity,
+        "unit": donation.unit,
+        "best_before_at": iso(donation.best_before_at),
+        "pickup_window_start": iso(donation.pickup_window_start),
+        "pickup_window_end": iso(donation.pickup_window_end),
+        "pickup_address": donation.pickup_address,
+        "contact_name": donation.contact_name,
+        "contact_phone": donation.contact_phone,
+        "notes": donation.notes,
+        "safety_confirmed": donation.safety_confirmed,
+        "estimated_value": float(donation.estimated_value) if donation.estimated_value is not None else None,
+        "decline_reason": donation.decline_reason,
+        "ngo": {
+            "id": ngo.id,
+            "name": ngo.name,
+            "contact_person": ngo.contact_person,
+            "phone": ngo.phone,
+            "email": ngo.email,
+            "address_line": ngo.address_line,
+            "area": ngo.area,
+            "city": ngo.city,
+            "pincode": ngo.pincode,
+            "latitude": float(ngo.latitude) if ngo.latitude is not None else None,
+            "longitude": float(ngo.longitude) if ngo.longitude is not None else None,
+            "is_active": ngo.is_active,
+            "is_verified": ngo.is_verified,
+        },
+        "pickup_at": iso(donation.pickup_at),
+        "scheduled_at": iso(donation.scheduled_at),
+        "scheduled_by_name": donation.scheduled_by_user.full_name if donation.scheduled_by_user else None,
+        "completed_at": iso(donation.completed_at),
+        "completed_by_name": donation.completed_by_user.full_name if donation.completed_by_user else None,
+        "declined_at": iso(donation.declined_at),
+        "declined_by_name": donation.declined_by_user.full_name if donation.declined_by_user else None,
+        "cancelled_at": iso(donation.cancelled_at),
+        "cancelled_by_name": donation.cancelled_by_user.full_name if donation.cancelled_by_user else None,
+        "created_by_name": donation.creator.full_name if donation.creator else None,
+        "created_at": iso(donation.created_at),
+        "updated_at": iso(donation.updated_at),
+        "events": [serialize_donation_event(event) for event in donation.events],
     }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   BellRing,
+  Building2,
   Check,
   CircleAlert,
   Clock,
@@ -18,6 +19,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { ConfirmDialog, ErrorBanner, InlineNotice, Modal, PageHeader, PageLoader, Spinner, notifyAlertsChanged } from "../components/ui";
+import { STORE_TYPES, STORE_TYPE_KEY } from "../components/DonationBits";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { useI18n } from "../i18n";
@@ -25,7 +27,7 @@ import { api, DEMO_MODE, normalizeError } from "../lib/api";
 import { formatDateTime } from "../lib/dates";
 import { clearToken } from "../lib/session";
 import { resetDemo } from "../lib/demo";
-import type { AppSettings, Role, User } from "../types";
+import type { AppSettings, StaffRole, StoreType, User } from "../types";
 
 export default function SettingsPage() {
   const { user, logout, refreshUser } = useAuth();
@@ -43,9 +45,17 @@ export default function SettingsPage() {
   const [savingThresholds, setSavingThresholds] = useState(false);
   const [runningCheck, setRunningCheck] = useState(false);
 
+  const [businessForm, setBusinessForm] = useState({
+    business_name: "",
+    store_type: "grocery" as StoreType,
+    city: "",
+  });
+  const [businessError, setBusinessError] = useState<string | null>(null);
+  const [savingBusiness, setSavingBusiness] = useState(false);
+
   const [users, setUsers] = useState<User[]>([]);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [accountForm, setAccountForm] = useState({ full_name: "", username: "", role: "staff" as Role, password: "" });
+  const [accountForm, setAccountForm] = useState({ full_name: "", username: "", role: "staff" as StaffRole, password: "" });
   const [accountErrors, setAccountErrors] = useState<Record<string, string>>({});
   const [accountError, setAccountError] = useState<string | null>(null);
   const [savingAccount, setSavingAccount] = useState(false);
@@ -76,6 +86,11 @@ export default function SettingsPage() {
       setSettings(settingsData);
       setRedDays(String(settingsData.red_days));
       setYellowDays(String(settingsData.yellow_days));
+      setBusinessForm({
+        business_name: settingsData.business_name || "",
+        store_type: settingsData.store_type || "grocery",
+        city: settingsData.city || "",
+      });
       setUsers(userData);
     } catch (err) {
       setLoadError(normalizeError(err));
@@ -118,6 +133,39 @@ export default function SettingsPage() {
       setThresholdError(errorText(normalizeError(err)));
     } finally {
       setSavingThresholds(false);
+    }
+  }
+
+  async function saveBusiness(event: FormEvent) {
+    event.preventDefault();
+    if (!settings || savingBusiness) return;
+    if (businessForm.business_name.trim().length < 2) {
+      setBusinessError(t("settings.businessNameError"));
+      return;
+    }
+    setBusinessError(null);
+    setSavingBusiness(true);
+    try {
+      const updated = await api.updateSettings({
+        red_days: settings.red_days,
+        yellow_days: settings.yellow_days,
+        business_name: businessForm.business_name.trim(),
+        store_type: businessForm.store_type,
+        city: businessForm.city.trim() || null,
+      });
+      setSettings(updated);
+      setBusinessForm({
+        business_name: updated.business_name || "",
+        store_type: updated.store_type || "grocery",
+        city: updated.city || "",
+      });
+      await refreshUser();
+      notifyAlertsChanged();
+      showToast(t("settings.businessSaved"));
+    } catch (err) {
+      setBusinessError(errorText(normalizeError(err)));
+    } finally {
+      setSavingBusiness(false);
     }
   }
 
@@ -265,6 +313,74 @@ export default function SettingsPage() {
 
       {isOwner && settings && (
         <>
+          <section className="card settings-card business-profile-card">
+            <div className="card-title-row">
+              <span className="title-icon icon-teal">
+                <Building2 size={22} aria-hidden />
+              </span>
+              <div>
+                <h2>{t("settings.businessTitle")}</h2>
+                <p>{t("settings.businessHint")}</p>
+              </div>
+            </div>
+            <form onSubmit={saveBusiness} className="form-stack" noValidate>
+              <div className="field-row field-row-3 business-fields">
+                <label className="field">
+                  <span className="field-label">
+                    {t("settings.businessName")} <em>*</em>
+                  </span>
+                  <input
+                    value={businessForm.business_name}
+                    onChange={(e) => {
+                      setBusinessForm((f) => ({ ...f, business_name: e.target.value }));
+                      setBusinessError(null);
+                    }}
+                    placeholder={t("settings.businessNamePlaceholder")}
+                    className={businessError ? "has-error" : ""}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">{t("settings.storeType")}</span>
+                  <select
+                    value={businessForm.store_type}
+                    onChange={(e) => {
+                      setBusinessForm((f) => ({ ...f, store_type: e.target.value as StoreType }));
+                      setBusinessError(null);
+                    }}
+                  >
+                    {STORE_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {t(STORE_TYPE_KEY[type])}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">{t("settings.city")}</span>
+                  <input
+                    value={businessForm.city}
+                    onChange={(e) => {
+                      setBusinessForm((f) => ({ ...f, city: e.target.value }));
+                      setBusinessError(null);
+                    }}
+                    placeholder={t("settings.cityPlaceholder")}
+                  />
+                </label>
+              </div>
+              {businessError && (
+                <div className="form-error" role="alert">
+                  <CircleAlert size={17} aria-hidden /> {businessError}
+                </div>
+              )}
+              <div className="settings-actions">
+                <button type="submit" className="btn btn-primary" disabled={savingBusiness}>
+                  {savingBusiness ? <Spinner size={17} /> : <Check size={18} aria-hidden />}
+                  {savingBusiness ? t("settings.savingSettings") : t("common.save")}
+                </button>
+              </div>
+            </form>
+          </section>
+
           <div className="settings-grid">
             <section className="card settings-card">
               <div className="card-title-row">
@@ -397,7 +513,7 @@ export default function SettingsPage() {
                   .toUpperCase();
                 return (
                   <div key={account.id} className={`user-account-row ${account.is_active ? "" : "is-inactive"}`}>
-                    <span className={`avatar ${account.role === "owner" ? "avatar-owner" : "avatar-staff"}`}>{initials}</span>
+                    <span className={`avatar avatar-${account.role}`}>{initials}</span>
                     <div className="user-account-main">
                       <strong>
                         {account.full_name}
@@ -406,6 +522,9 @@ export default function SettingsPage() {
                       <span>
                         @{account.username} · {t(`role.${account.role}`)}
                       </span>
+                      {account.role === "ngo" && (
+                        <small className="ngo-managed-note">{t("settings.ngoManaged")}</small>
+                      )}
                     </div>
                     <span className={`active-pill ${account.is_active ? "is-active" : "is-inactive"}`}>
                       <span aria-hidden /> {account.is_active ? t("settings.activeLabel") : t("settings.inactiveLabel")}
@@ -610,7 +729,7 @@ export default function SettingsPage() {
             </label>
             <label className="field">
               <span className="field-label">{t("settings.role")}</span>
-              <select value={accountForm.role} onChange={(e) => setAccountForm((f) => ({ ...f, role: e.target.value as Role }))}>
+              <select value={accountForm.role} onChange={(e) => setAccountForm((f) => ({ ...f, role: e.target.value as StaffRole }))}>
                 <option value="staff">{t("role.staff")}</option>
                 <option value="owner">{t("role.owner")}</option>
               </select>

@@ -47,7 +47,7 @@ def sync_alerts(db: Session, *, user_ids: list[int] | None = None, today: date |
     day = today or local_today()
     now = _utcnow()
 
-    users_query = select(User).where(User.is_active.is_(True))
+    users_query = select(User).where(User.is_active.is_(True), User.role.in_(("owner", "staff")))
     if user_ids is not None:
         if not user_ids:
             return {"created": 0, "updated": 0, "removed": 0, "total": 0}

@@ -6,6 +6,7 @@ Run with:  python -m app.seed
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .database import SessionLocal
 from .domain import compute_return_deadline, expected_refund, local_now, local_today, local_zone, money, percent
-from .models import Batch, Product, ReturnItem, Supplier, SupplierReturn, User, WasteLog
+from .models import Batch, Ngo, Product, ReturnItem, Supplier, SupplierReturn, User, WasteLog
 from .security import hash_password
 from .services.alerts import sync_alerts_for_all
 from .services.settings_service import get_settings_row
@@ -80,8 +81,9 @@ def seed_demo_data(db: Session, *, owner_id: int, staff_id: int) -> bool:
         quantity: int,
         cost: float,
         expiry: date,
+        is_food: bool = True,
     ) -> Batch:
-        product = Product(barcode=barcode, name=name, brand=brand, category=category)
+        product = Product(barcode=barcode, name=name, brand=brand, category=category, is_food=is_food)
         db.add(product)
         db.flush()
         batch = Batch(
@@ -122,7 +124,7 @@ def seed_demo_data(db: Session, *, owner_id: int, staff_id: int) -> bool:
     )
     toothpaste = add_batch(
         name="Colgate Strong Teeth 200g", brand="Colgate", category="Oral Care", barcode="8901314010010",
-        supplier=sunrise, quantity=15, cost=95, expiry=today + timedelta(days=22),
+        supplier=sunrise, quantity=15, cost=95, expiry=today + timedelta(days=22), is_food=False,
     )
     parle = add_batch(
         name="Parle-G 800g", brand="Parle", category="Biscuits", barcode="8901719100015",
@@ -134,7 +136,7 @@ def seed_demo_data(db: Session, *, owner_id: int, staff_id: int) -> bool:
     )
     handwash = add_batch(
         name="Dettol Handwash 200ml", brand="Dettol", category="Personal Care", barcode="8901396310018",
-        supplier=carewell, quantity=10, cost=160, expiry=today + timedelta(days=180),
+        supplier=carewell, quantity=10, cost=160, expiry=today + timedelta(days=180), is_food=False,
     )
 
     # One return already sent and awaiting refund (reserved stock removed from the batch).
@@ -224,6 +226,200 @@ def seed_demo_data(db: Session, *, owner_id: int, staff_id: int) -> bool:
     return True
 
 
+# Sample NGOs around Udupi and Mangaluru districts. Contacts are fictional demo data.
+DEMO_NGOS = [
+    {
+        "name": "Annapoorna Meal Trust",
+        "contact_person": "Sneha Kamath",
+        "phone": "9000000001",
+        "email": "hello@annapoorna.example",
+        "address_line": "Near Kadiyali Bus Stand, Kadiyali",
+        "area": "Kadiyali",
+        "city": "Udupi",
+        "district": "Udupi",
+        "pincode": "576101",
+        "latitude": 13.3409,
+        "longitude": 74.7421,
+        "accepted_food_types": "packaged,cooked,bakery,produce,dairy",
+        "pickup_hours": "8:00 AM - 8:00 PM",
+        "notes": "Accepts surplus meals and near-expiry packaged food. Pickup van available on call.",
+        "is_verified": True,
+    },
+    {
+        "name": "Manipal Student Food Share",
+        "contact_person": "Rohan Shetty",
+        "phone": "9000000002",
+        "email": "care@manipalfoodshare.example",
+        "address_line": "Tiger Circle Road, Eshwar Nagar",
+        "area": "Manipal",
+        "city": "Udupi",
+        "district": "Udupi",
+        "pincode": "576104",
+        "latitude": 13.3525,
+        "longitude": 74.7856,
+        "accepted_food_types": "packaged,cooked,bakery,produce",
+        "pickup_hours": "9:00 AM - 9:00 PM",
+        "notes": "Hostel and student kitchen surplus is collected every evening.",
+        "is_verified": True,
+    },
+    {
+        "name": "Kundapura Coastal Food Aid",
+        "contact_person": "Divya Poojary",
+        "phone": "9000000003",
+        "email": "team@coastalfoodaid.example",
+        "address_line": "Main Road, Near Gandhi Park",
+        "area": "Kundapura",
+        "city": "Kundapura",
+        "district": "Udupi",
+        "pincode": "576201",
+        "latitude": 13.6267,
+        "longitude": 74.6902,
+        "accepted_food_types": "packaged,cooked,produce",
+        "pickup_hours": "9:00 AM - 6:00 PM",
+        "notes": "Serves coastal fishing families. Call before 4 PM for same-day pickup.",
+        "is_verified": False,
+    },
+    {
+        "name": "Karkala Grama Seva Trust",
+        "contact_person": "Ganesh Hegde",
+        "phone": "9000000004",
+        "email": "gramaseva@karkala.example",
+        "address_line": "Car Street, Near Clock Tower",
+        "area": "Karkala",
+        "city": "Karkala",
+        "district": "Udupi",
+        "pincode": "574104",
+        "latitude": 13.2144,
+        "longitude": 74.9923,
+        "accepted_food_types": "packaged,produce,dairy",
+        "pickup_hours": "8:30 AM - 5:30 PM",
+        "notes": "Temple and ration distribution centre. Packaged and dairy items preferred.",
+        "is_verified": False,
+    },
+    {
+        "name": "Mangaluru Food Bank",
+        "contact_person": "Farhan Ahmed",
+        "phone": "9000000005",
+        "email": "connect@mangalurufoodbank.example",
+        "address_line": "Near City Bus Stand, Hampankatta",
+        "area": "Hampankatta",
+        "city": "Mangaluru",
+        "district": "Dakshina Kannada",
+        "pincode": "575001",
+        "latitude": 12.9141,
+        "longitude": 74.8560,
+        "accepted_food_types": "packaged,cooked,bakery,produce,dairy,other",
+        "pickup_hours": "7:00 AM - 10:00 PM",
+        "notes": "Large volunteer network with refrigerated pickup for cooked food.",
+        "is_verified": True,
+    },
+    {
+        "name": "Surathkal Share-a-Meal",
+        "contact_person": "Meera Nayak",
+        "phone": "9000000006",
+        "email": "shareameal@surathkal.example",
+        "address_line": "NITK Main Gate Road, Idya",
+        "area": "Surathkal",
+        "city": "Mangaluru",
+        "district": "Dakshina Kannada",
+        "pincode": "575014",
+        "latitude": 13.0068,
+        "longitude": 74.7943,
+        "accepted_food_types": "packaged,cooked,bakery",
+        "pickup_hours": "10:00 AM - 9:00 PM",
+        "notes": "Collects cooked meals and bakery surplus around Surathkal and Kulai.",
+        "is_verified": True,
+    },
+    {
+        "name": "Moodbidri Annadana Foundation",
+        "contact_person": "Prakash Jain",
+        "phone": "9000000007",
+        "email": "annadana@moodbidri.example",
+        "address_line": "Near Jain Math, Moodbidri Main Road",
+        "area": "Moodbidri",
+        "city": "Moodbidri",
+        "district": "Dakshina Kannada",
+        "pincode": "574227",
+        "latitude": 13.0690,
+        "longitude": 74.9950,
+        "accepted_food_types": "packaged,cooked,dairy",
+        "pickup_hours": "8:00 AM - 7:00 PM",
+        "notes": "Runs a daily community kitchen. No raw produce.",
+        "is_verified": False,
+    },
+    {
+        "name": "Puttur Helping Hands",
+        "contact_person": "Shruthi Rai",
+        "phone": "9000000008",
+        "email": "helpinghands@puttur.example",
+        "address_line": "Main Road, Near Private Bus Stand",
+        "area": "Puttur",
+        "city": "Puttur",
+        "district": "Dakshina Kannada",
+        "pincode": "574201",
+        "latitude": 12.7590,
+        "longitude": 75.2010,
+        "accepted_food_types": "packaged,produce,bakery",
+        "pickup_hours": "9:00 AM - 6:00 PM",
+        "notes": "Village outreach team. Packaged groceries and bakery items only.",
+        "is_verified": False,
+    },
+]
+
+
+def seed_demo_ngos(db: Session, *, owner_id: int) -> bool:
+    if int(db.scalar(select(func.count()).select_from(Ngo)) or 0) > 0:
+        return False
+    for item in DEMO_NGOS:
+        db.add(
+            Ngo(
+                name=item["name"],
+                contact_person=item["contact_person"],
+                phone=item["phone"],
+                email=item["email"],
+                address_line=item["address_line"],
+                area=item["area"],
+                city=item["city"],
+                district=item["district"],
+                state="Karnataka",
+                pincode=item["pincode"],
+                latitude=Decimal(str(item["latitude"])),
+                longitude=Decimal(str(item["longitude"])),
+                accepted_food_types=item["accepted_food_types"],
+                pickup_hours=item["pickup_hours"],
+                notes=item["notes"],
+                is_active=True,
+                accepting_donations=True,
+                is_verified=item["is_verified"],
+                created_by=owner_id,
+            )
+        )
+    db.commit()
+    return True
+
+
+def ensure_ngo_user(db: Session, *, ngo: Ngo, username: str, full_name: str, password: str) -> User:
+    normalized = username.strip().lower()
+    existing = db.scalar(select(User).where(User.username == normalized))
+    if existing is not None:
+        return existing
+    linked = db.scalar(select(User).where(User.ngo_id == ngo.id))
+    if linked is not None:
+        return linked
+    user = User(
+        username=normalized,
+        full_name=full_name.strip(),
+        role="ngo",
+        password_hash=hash_password(password),
+        is_active=True,
+        ngo_id=ngo.id,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 def run_seed() -> None:
     settings = get_settings()
     with SessionLocal() as db:
@@ -244,7 +440,18 @@ def run_seed() -> None:
                 password=settings.staff_password,
             )
             created = seed_demo_data(db, owner_id=owner.id, staff_id=staff.id)
+            ngos_created = seed_demo_ngos(db, owner_id=owner.id)
+            ngo = db.scalar(select(Ngo).order_by(Ngo.id))
+            if ngo is not None:
+                ensure_ngo_user(
+                    db,
+                    ngo=ngo,
+                    username=settings.ngo_username,
+                    full_name=settings.ngo_full_name,
+                    password=settings.ngo_password,
+                )
             print("Demo data seeded." if created else "Demo data already present; skipped.")
+            print("Demo NGOs seeded." if ngos_created else "Demo NGOs already present; skipped.")
         sync_alerts_for_all(db)
         print(f"Seed complete. Owner account: {owner.username}")
 

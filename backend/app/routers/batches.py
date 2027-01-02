@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..deps import CurrentUser, DbSession
+from ..deps import ShopUser, DbSession
 from ..domain import (
     compute_batch_state,
     compute_return_deadline,
@@ -46,6 +46,7 @@ def _resolve_product(db: Session, data: ProductInput) -> Product:
         product.brand = data.brand
         product.category = data.category
         product.image_url = data.image_url
+        product.is_food = data.is_food
         return product
 
     product = Product(
@@ -54,6 +55,7 @@ def _resolve_product(db: Session, data: ProductInput) -> Product:
         brand=data.brand,
         category=data.category,
         image_url=data.image_url,
+        is_food=data.is_food,
     )
     db.add(product)
     db.flush()
@@ -61,7 +63,7 @@ def _resolve_product(db: Session, data: ProductInput) -> Product:
 
 
 @router.post("", status_code=201)
-def create_batch(payload: BatchCreate, user: CurrentUser, db: DbSession) -> dict:
+def create_batch(payload: BatchCreate, user: ShopUser, db: DbSession) -> dict:
     supplier = db.get(Supplier, payload.supplier_id)
     if supplier is None:
         raise AppError(404, "SUPPLIER_NOT_FOUND", "That supplier does not exist.")
@@ -93,7 +95,7 @@ def create_batch(payload: BatchCreate, user: CurrentUser, db: DbSession) -> dict
 
 @router.get("")
 def list_batches(
-    _: CurrentUser,
+    _: ShopUser,
     db: DbSession,
     status: Literal["red", "yellow", "green", "closed"] | None = Query(default=None),
     supplier_id: int | None = Query(default=None, ge=1),
@@ -139,7 +141,7 @@ def list_batches(
 
 
 @router.get("/{batch_id}")
-def get_batch(batch_id: int, _: CurrentUser, db: DbSession) -> dict:
+def get_batch(batch_id: int, _: ShopUser, db: DbSession) -> dict:
     batch = db.get(Batch, batch_id)
     if batch is None:
         raise AppError(404, "BATCH_NOT_FOUND", "That batch does not exist.")

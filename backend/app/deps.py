@@ -50,3 +50,21 @@ def require_owner(user: CurrentUser) -> User:
 
 
 OwnerUser = Annotated[User, Depends(require_owner)]
+
+
+def require_shop_user(user: CurrentUser) -> User:
+    if user.role == "ngo":
+        raise AppError(403, "FORBIDDEN", "NGO accounts can only use the NGO portal.")
+    return user
+
+
+ShopUser = Annotated[User, Depends(require_shop_user)]
+
+
+def require_ngo_user(user: CurrentUser) -> User:
+    if user.role != "ngo" or user.ngo_id is None:
+        raise AppError(403, "FORBIDDEN", "Only NGO accounts can access the NGO portal.")
+    return user
+
+
+NgoUser = Annotated[User, Depends(require_ngo_user)]

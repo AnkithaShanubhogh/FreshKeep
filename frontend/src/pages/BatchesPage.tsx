@@ -4,6 +4,7 @@ import {
   Boxes,
   CalendarClock,
   CalendarDays,
+  HandHeart,
   IndianRupee,
   PackagePlus,
   ScanBarcode,
@@ -50,6 +51,7 @@ export default function BatchesPage() {
   const [showClosed, setShowClosed] = useState(initialStatus === "closed");
   const [query, setQuery] = useState("");
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [eligibleIds, setEligibleIds] = useState<Set<number>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,8 +59,12 @@ export default function BatchesPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.listBatches({ include_closed: true });
+      const [data, eligible] = await Promise.all([
+        api.listBatches({ include_closed: true }),
+        api.listEligibleBatches(),
+      ]);
       setBatches(data);
+      setEligibleIds(new Set(eligible.map((item) => item.id)));
     } catch (err) {
       setError(normalizeError(err));
     } finally {
@@ -250,6 +256,9 @@ export default function BatchesPage() {
                         <StatusPill status={batch.status} />
                       </div>
                       <p className="batch-sub">
+                        {batch.product.is_food && (
+                          <span className="food-tag batch-food-tag">{t("batches.foodBadge")}</span>
+                        )}
                         {[batch.product.brand, batch.product.category].filter(Boolean).join(" · ") || t("common.product")}
                       </p>
                       <p className="batch-supplier">
@@ -315,6 +324,15 @@ export default function BatchesPage() {
 
                   {!closed && (
                     <div className="batch-actions">
+                      {eligibleIds.has(batch.id) && (
+                        <button
+                          type="button"
+                          className="btn btn-success btn-sm"
+                          onClick={() => navigate(`/donations?batch=${batch.id}`)}
+                        >
+                          <HandHeart size={16} aria-hidden /> {t("batches.donateAction")}
+                        </button>
+                      )}
                       {batch.is_returnable && (
                         <button
                           type="button"
